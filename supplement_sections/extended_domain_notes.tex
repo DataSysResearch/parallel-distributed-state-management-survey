@@ -1,10 +1,6 @@
-\section{Domain-Specific Figures and Evidence Anchors}
-
-The following sections extend the comparison to implementation choices within access, serving, retrieval, and retention.
+\section{State Decisions Within Domains}
 
 \subsection{Access-Scheduling Design Space}
-
-Figure~\ref{fig:supp-access-designspace} relates the decision to use or move state to the observations and recovery rules that make the action possible.
 
 \begin{figure*}[t]
 \centering
@@ -13,81 +9,69 @@ Figure~\ref{fig:supp-access-designspace} relates the decision to use or move sta
 \label{fig:supp-access-designspace}
 \end{figure*}
 
-An authorization decision needs a visible version or progress boundary. A placement decision needs the cost of the next access. Recovery must preserve both the authority to act and the position from which work resumes.
+Figure~\ref{fig:supp-access-designspace} connects access decisions to the state a controller can observe. A version or progress boundary determines which operation is valid. The cost of reaching the object informs placement, while the owner and input position determine where work can resume after a move.
 
 TicToc computes transaction timestamps from record metadata, while Percolator uses timestamped versions and locks to coordinate incremental updates~\cite{yu2016tictoc,peng2010percolator}. NAM-DB changes how transactions access disaggregated state over RDMA while retaining snapshot isolation~\cite{zamanian2017endmyth}. RACE exposes remote hash-table access through one-sided RDMA operations~\cite{zuo2021race}. These mechanisms distinguish the cost of reaching a remote object from the protocol that makes a read or update valid. A faster lookup alone says little about the cost of transferring write authority.
 
-Adaptive stream runtimes expose where events wait and change operator placement or resource allocation as demand shifts~\cite{zhang2016corun,zhang2016elastic,zhang2019briskstream}. Megaphone moves keyed state at a progress frontier~\cite{nasir2019megaphone}. CheckFreq and Check-N-Run, in contrast, preserve training state from which execution can restart: CheckFreq reduces interruption when taking frequent checkpoints, and Check-N-Run reduces the bytes written for recommendation-model checkpoints~\cite{mohan2021checkfreq,eisenman2022checknrun}. AutoCheck identifies program variables needed for restart, and DECK structures incremental checkpoint writes for recommendation training~\cite{fu2024autocheck,gao2025deck}. A useful comparison tracks both the progress recorded in the saved state and the resources consumed while creating or moving it.
+Adaptive stream runtimes track where events wait and adjust resource allocation or placement~\cite{zhang2016corun,zhang2016elastic,zhang2019briskstream}. Megaphone uses a progress frontier to move keyed state while processing continues~\cite{nasir2019megaphone}. A checkpoint instead preserves the state needed to restart. CheckFreq reduces interruption for frequent training checkpoints, while Check-N-Run reduces checkpoint bytes for recommendation training~\cite{mohan2021checkfreq,eisenman2022checknrun}. AutoCheck identifies the variables needed for restart, and DECK structures incremental checkpoint writes~\cite{fu2024autocheck,gao2025deck}. The saved progress determines which work can resume, while the resources used to capture it determine the cost to ongoing execution.
 
-Shadow Views distributes telemetry for resource allocation and I/O scheduling in Ethernet-attached flash storage~\cite{jiang2025shadowviews}. Its relevant connection to live migration is the need to observe a resource before scheduling competing work on it. Deciding when to move an active shard also requires an ownership protocol and an admission rule that accounts for telemetry age and competing transfers.
+In Ethernet-attached flash storage, Shadow Views distributes the telemetry used to allocate resources and schedule I/O~\cite{jiang2025shadowviews}. The same information problem arises when a controller moves an active shard over a shared path. A migration also has to preserve write authority and account for how old its capacity estimate is.
 
 \subsection{Serving Lifecycle Control}
 
 Allocating state for a new request and deciding what to keep after it finishes draw on the same memory budget. Orca schedules at iteration boundaries, while PagedAttention allocates KV blocks as requests grow~\cite{yu2022orca,kwon2023pagedattention}. AlpaServe uses model parallelism for statistical multiplexing across models, and Aegaeon pools GPU execution for concurrently served models~\cite{li2023alpaserve,xiang2025aegaeon}. Adapter residency is a different decision: dLoRA jointly migrates requests and adapters and selects when to merge an adapter with the base weights~\cite{wu2024dlora}. The state needed to serve the next request changes depending on whether the runtime moves model execution, adapter weights, or a KV block.
 
-KV reuse across turns saves prefill only if earlier state remains compatible and can be restored in time. CachedAttention overlaps I/O with inference while keeping historical KV across memory and storage tiers. HCache instead retains intermediate representations from which the runtime can reconstruct KV~\cite{gao2025cachedattention,gao2025hcache}. Prompt Cache reuses compatible prompt modules, while FastTree exploits shared prefixes in tree-structured inference to organize attention computation~\cite{gim2024promptcache,pan2025fasttree}. Compare the restoration time and storage footprint for inactive conversations separately from the active computation saved by sharing a tree prefix.
+CachedAttention stores historical KV data across memory and storage tiers and overlaps I/O with inference. HCache retains intermediate representations from which the worker reconstructs the cache~\cite{gao2025cachedattention,gao2025hcache}. Both address a returning request. Prompt Cache shares compatible prompt modules, while FastTree organizes attention around shared prefixes in tree-structured inference~\cite{gim2024promptcache,pan2025fasttree}. The latter mechanisms save work by sharing active computation or its results. Their savings answer a different question from how long it takes to restore an inactive conversation.
 
 Offloading changes where the runtime pays for attention. FlexGen schedules execution and movement across GPU, host memory, and disk for throughput-oriented workloads~\cite{sheng2023flexgen}. Weaver offloads attention in multi-model serving, and InstAttention places decode attention and its KV data on computational storage devices~\cite{gao2025weaver,pan2025instattention}. InfiniGen reduces the host-to-GPU fetch by predicting which KV entries the next layer will need~\cite{infinigen2024}. Keeping more KV off-device can save GPU capacity, but the benefit depends on the effective bandwidth and, for selective fetching, the quality of the resulting output. Duplex instead co-designs hardware for inference workloads including grouped-query attention and mixture-of-experts models~\cite{yun2024duplex}. Its device-level evaluation addresses where inference work runs.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.94\textwidth]{figures/pdf/kvcache_lifecycle.pdf}
-\caption{KV-cache lifecycle.}
+\caption{KV-cache lifecycle from request admission to reclamation. Releasing pages frees room for new work and may add restoration work on a later visit.}
 \label{fig:supp-kvcache-lifecycle}
 \end{figure*}
 
-Figure~\ref{fig:supp-kvcache-lifecycle} follows a state object from admission and placement through updates, sharing, compaction, and reclamation. Admission depends on the working set of active requests. Placement and sharing determine which path carries a later access. Reclamation makes room for new work and can make a later request wait for a reload or recomputation. To compare policies, follow both requests under the same offered workload and distinguish placement pressure, compatibility at reuse, and the cost of fetching or rebuilding discarded state.
+The lifecycle in Figure~\ref{fig:supp-kvcache-lifecycle} connects the working set of active requests to the access path for later requests. Placement and sharing determine whether that path is local or remote. Reclamation can admit a request immediately, while its cost becomes visible only if another request later needs the released state.
 
 \subsection{Retrieval and Retention Governance}
 
-Retrieval and continual learning both depend on state that outlives the current operation. Indexes expose versions and pending mutations that affect what later queries can retrieve~\cite{singh2021freshdiskann,wang2021milvus,guo2022manu,asai2024selfrag,zhang2026flowrag,wang2026candor}. Continual learners must also account for the state they keep, including protected parameters, retained examples, compressed features, and the available memory budget~\cite{kirkpatrick2017ewc,rebuffi2017icarl,aljundi2019mir,prabhu2020gdumb,hayes2020remind,zhou2025ferret,li2026streamfp}.
+Retrieval quality depends on when a lookup runs and on which index version it can see. Self-RAG decides during generation whether to retrieve documents, and FlowRAG adapts the retriever as its reuse quality changes~\cite{asai2024selfrag,zhang2026flowrag}. FreshDiskANN exposes recent inserts before merging them into the disk graph, while Milvus and Manu manage concurrent access as indexed state changes~\cite{singh2021freshdiskann,wang2021milvus,guo2022manu}. CANDOR-Bench examines retrieval under changing corpora~\cite{wang2026candor}. Results at fixed index versions can therefore answer a different question from measurements that include maintenance and delays in publication.
 
-Retrieval systems expose at least four trigger layers: request-time invocation, index-time maintenance, publication-time exposure, and placement-time residency. Self-RAG changes whether external memory should be consulted at all; FlowRAG changes when retriever state should be refreshed before reuse quality decays too far; CANDOR-Bench and FreshDiskANN expose when update churn, deletion debt, or local repair have already pushed the index away from its intended operating region; Milvus and Manu expose when partially refreshed state may be published safely under concurrent updates; Rummy and composable-memory search expose when movement or placement is justified by downstream quality gain instead of raw lookup throughput~\cite{asai2024selfrag,zhang2026flowrag,wang2026candor,singh2021freshdiskann,wang2021milvus,guo2022manu,zhang2024rummy,quinn2025accelerating}. The comparison shows that retrieval quality is a lifecycle property, not merely an encoder property.
+Continual learning places several decisions on the same memory budget. EWC protects parameters, while iCaRL, GDumb, and StreamFP select examples to keep~\cite{kirkpatrick2017ewc,rebuffi2017icarl,prabhu2020gdumb,li2026streamfp}. GEM and A-GEM use earlier examples to constrain an update, while MIR and DER use retained data for replay~\cite{lopez2017gem,chaudhry2019agem,aljundi2019mir,buzzega2020der}. REMIND stores compressed features, and Ferret addresses shrinking memory budgets~\cite{hayes2020remind,zhou2025ferret}. These policies affect different stages of the same loop: which information survives, how it reaches a later update, and what can be reconstructed when the budget contracts.
 
-Retention systems expose an analogous trigger hierarchy over one bounded store. EWC protects already-committed parameter state; iCaRL, GDumb, and StreamFP govern what enters the scarce retained set; GEM, A-GEM, MIR, and DER govern when stored state should re-enter the update path; REMIND governs whether retained signal is compressed and later reconstructed; Ferret governs what happens when the budget itself contracts under live update pressure~\cite{kirkpatrick2017ewc,rebuffi2017icarl,prabhu2020gdumb,li2026streamfp,lopez2017gem,chaudhry2019agem,aljundi2019mir,buzzega2020der,hayes2020remind,zhou2025ferret}. Read this way, the continual-learning literature matters to the survey not because it supplies another application area, but because it provides one of the clearest examples of how protect, admit, replay, compress, and budget-shrink decisions compose over time.
-
-For retrieval, a service policy must say whether a stale local copy is permitted and when a changed version becomes queryable. For retention, the policy must say which evidence can be compressed or removed under a tighter budget. Subsequent quality measurements reveal the cost of that decision.
-
-Dynamic ANN and index-maintenance lines such as HNSW, DiskANN, Milvus, and graph- or shard-centric systems make clear that freshness, shard publication, and rebuild debt are all part of one operational budget~\cite{malkov2020hnsw,singh2021freshdiskann,wang2021milvus,guo2022manu}. Retrieval-augmented and memory-augmented systems such as DPR, ColBERT, REALM, RAG, ATLAS, HippoRAG, and Raptor show the same phenomenon at the model boundary: the runtime must manage what gets exposed, refreshed, abstracted, and reused rather than treating memory as a static auxiliary index~\cite{karpukhin2020dpr,khattab2020colbert,guu2020realm,lewis2020rag,izacard2022atlas,wang2024hipporag,sarthi2024raptor}.
-
-
+An older index replica can still serve queries whose version requirements it meets. An evicted example with no other copy cannot enter a later update. The former cost appears in visibility lag or retrieval quality, while the latter appears in training coverage and earlier-task accuracy.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.94\textwidth]{figures/pdf/retention_strategy_taxonomy.pdf}
-\caption{Retention-governance taxonomy.}
+\caption{Retention strategies grouped by the mechanism that preserves or reuses information under a memory budget.}
 \label{fig:supp-retention-taxonomy}
 \end{figure*}
 
-Figure~\ref{fig:supp-retention-taxonomy} distinguishes decisions by the work they affect. Admission changes future coverage. Replay determines when retained state re-enters training. Compression changes what replay can recover, and budget contraction determines which items or guarantees are lost first.
+Figure~\ref{fig:supp-retention-taxonomy} groups the strategies by the work they affect. Admission sets the coverage of future updates, replay determines when stored information returns to training, and compression changes what that replay can recover.
 
-\subsection{Long-Horizon Evolution Anchors}
+\subsection{Activation Retention in Training}
 
-SuperNeurons and related memory-reuse systems show that activation liveness, recomputation, and offload policy already form a managed state loop in deep-learning training, not just in inference-side serving~\cite{wang2018superneurons}. Bubble-filling and recomputation-aware training systems such as Obscura show the same thing from another angle: when state is expensive to keep live, the runtime must decide which debt to shift into pipeline slack and which debt to pay immediately~\cite{huang2025obscura}. That is the same governance pattern that later appears in retention stores, but with a different temporal horizon and a different type of reuse value.
+SuperNeurons manages activation liveness through retention, recomputation, and offload~\cite{wang2018superneurons}. Obscura places recomputation in slack between pipeline stages~\cite{huang2025obscura}. Activation retention is usually resolved within a training iteration. The cost of discarding a replay example can instead appear many updates later, when the learner no longer has the data needed to revisit an earlier task.
 
-\subsection{Blueprint and Fault-Model Boundary Conditions}
+\subsection{Recovery and Visibility Under Failure}
 
-When mechanisms share state, each needs to declare the object it acts on, what it can observe, when its decision takes precedence, and what it may change. The recovery rules must preserve the invariants that other mechanisms rely on.
+Recovery restores both the object and the metadata required to use it. A recovered KV page needs its compatibility information, while an index segment needs the version that queries may observe. Rebuilding, deleting, or compacting a segment can change that visibility.
 
-Recovery needs to restore state with the metadata used to validate it in steady state. A restored cache page needs its compatibility information. A recovered index segment needs the version that queries may observe.
+A crash, a network partition, and delayed telemetry leave different information available to a controller~\cite{chandy1985snapshot,corbett2012spanner,ongaro2014raft,mao2023morphstream,zhao2024recovery,wang2026candor,zhang2026flowrag}. Replay relies on a recorded input boundary, while a partition can make an otherwise live owner unreachable. Whether a replica may publish a version or acquire authority depends on the guarantees of its recovery protocol under the relevant failure.
 
-Crash recovery with replay, a network partition, and delayed telemetry leave different state available to the controller~\cite{chandy1985snapshot,corbett2012spanner,ongaro2014raft,mao2023morphstream,zhao2024recovery,wang2026candor,zhang2026flowrag}. State the failure model before reasoning about whether a replica can publish a version, a new worker can acquire write authority, or a retention tier can discard an object.
+\subsection{State Decisions Across Workloads}
 
-A segment's visibility rules should name which queries may use it after a rebuild, deletion repair, or compaction. A retained object's rules should identify which fidelity, provenance, or availability conditions still hold after it is compressed or moved.
-
-\subsection{Foundations Figures and Boundary Material}
-
-A study enters the core comparison when it exposes a runtime decision over an identifiable state object and connects the decision to a service outcome. The overview figures map those decisions and their connection to the examples.
-
-In state-machine replication, replicas apply an agreed sequence of commands to the same starting state~\cite{schneider1990state}. This makes the order of updates part of the correctness condition.
+In state-machine replication, replicas apply an agreed sequence of commands to the same starting state~\cite{schneider1990state}. This makes update order part of the correctness condition. Figure~\ref{fig:supp-poster-overview} relates that access constraint to execution costs and reuse across the surveyed domains.
 
 \inlinefigurewithcaption
   {width=0.9\linewidth}
   {figures/pdf/poster_core_overview.pdf}
-  {Poster-style survey overview. It serves as a compact map of the survey's scope and argumentative flow.}
+  {The three dimensions of state management across the surveyed system domains.}
   {fig:supp-poster-overview}
 
-Figure~\ref{fig:supp-running-examples} follows one change in workload in each service: account activity shifts, a long prompt arrives, or documents awaiting deletion accumulate. Read across each row from the state under pressure to the operation whose effect must be measured.
+The examples in Figure~\ref{fig:supp-running-examples} show how a change in workload alters a state decision. Shifting account activity changes the case for migration, a long prompt puts pressure on retained KV pages, and accumulating deletes affect when retrieval can see a repaired index.
 
 \inlinefigurewithcaption
   {width=0.96\linewidth}

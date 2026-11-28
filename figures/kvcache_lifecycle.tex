@@ -34,12 +34,12 @@
   \draw[arr] (\a.east) -- (\b.west);
 }
 
-\node[ctrl] (c1) at (0,-1.15) {SLO gate\\admission};
-\node[ctrl] (c2) at (2.25,-1.15) {residency\\plan};
-\node[ctrl] (c3) at (4.5,-1.15) {growth and\\sharing edits};
-\node[ctrl] (c4) at (6.9,-1.15) {reuse legality\\transfer};
-\node[ctrl] (c5) at (9.3,-1.15) {fragmentation\\debt};
-\node[ctrl] (c6) at (11.7,-1.15) {restore priority\\release};
+\node[ctrl] (c1) at (0,-1.15) {admission\\under SLOs};
+\node[ctrl] (c2) at (2.25,-1.15) {memory tier\\and location};
+\node[ctrl] (c3) at (4.5,-1.15) {cache growth\\and sharing};
+\node[ctrl] (c4) at (6.9,-1.15) {compatibility\\and transfer};
+\node[ctrl] (c5) at (9.3,-1.15) {recover free\\space};
+\node[ctrl] (c6) at (11.7,-1.15) {reclamation\\priority};
 
 \foreach \i in {1,2,3,4,5,6} {
   \draw[arr] (s\i.south) -- (c\i.north);
@@ -47,13 +47,13 @@
 
 \draw[feed] (c6.south) -- ++(0,-0.35) -| (c1.south);
 \node[note, text width=118mm] at (5.85,-2.25) {
-  Memory pressure is not a terminal event: reclaiming KV state changes later restoration cost,
-  prefix reuse, and tenant-visible SLO stability.
+  Reclaiming KV pages frees space for new requests. A later request may have to
+  fetch or rebuild the prefix.
 };
 
 \node[note, text width=118mm] at (5.85,-2.85) {
-  Representative systems: vLLM, Sarathi-Serve, SGLang, DistServe, Splitwise,
-  Jenga, CacheFlow, Pensieve, Mooncake, FastServe.
+  Representative systems: vLLM, Sarathi-Serve, SGLang, Splitwise, Jenga,\\
+  DistServe, CacheFlow, Pensieve, Mooncake, FastServe.
 };
 
 \end{tikzpicture}

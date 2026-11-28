@@ -29,27 +29,25 @@
 ]
 
 \node[stage, fill=blue!7] (access) at (0,0)
-  {\textbf{Access \& Scheduling}\\contention, locality, ownership};
+  {\textbf{Access \& Scheduling}\\contention, locality,\\ownership};
 \node[stage, fill=green!7] (exec) at (4.55,0)
-  {\textbf{State-Aware Execution}\\placement, representation, quality};
+  {\textbf{State-Aware Execution}\\placement,\\representation, quality};
 \node[stage, fill=purple!7] (evo) at (9.1,0)
   {\textbf{Evolution \& Reuse}\\refresh, retention, replay};
 
 \draw[arr] (access.east) -- (exec.west);
 \draw[arr] (exec.east) -- (evo.west);
 
-\node[seam] at (2.28,0.98) {access cost\\sets execution region};
-\node[seam] at (6.83,0.98) {execution choices\\reshape update debt};
+\node[seam] at (2.28,0.98) {access cost\\limits placement};
+\node[seam] at (6.83,0.98) {execution choices\\change later state};
 
 \draw[feed] (evo.north) -- ++(0,0.75) -| (access.north);
 \node[font=\scriptsize, align=center, text=black!65] at (4.55,1.55)
-  {future reuse, freshness, and recovery pressure feed back into access};
+  {reuse, freshness, and recovery affect later access};
 
 \node[debt] at (4.55,-1.35) {
-  \textbf{Propagation view.}
-  A local state action is evaluated by the boundary it later stresses:
-  access skew can destroy locality, execution shortcuts can create quality or movement debt,
-  and aggressive updates can return as future contention or stale-memory exposure.
+  Placement determines which resources an access uses. Execution and updates change
+  which state is available when later requests arrive.
 };
 
 \end{tikzpicture}

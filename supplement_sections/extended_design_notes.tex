@@ -1,81 +1,79 @@
-\section{Design Checklist and Contract Skeleton}
+\section{Runtime Contracts and Migration Decisions}
 
-The checklist and migration protocol spell out what a runtime must record, reserve, and recover.
 
-\subsection{Design Checklist}
 
-For each decision, identify the state object, the evidence needed to act, and the service property it must preserve.
+\subsection{Contract Fields}
+
+The fields in Table~\ref{tab:supp-design-guide} connect a state decision to the observations and invariants it depends on.
 
 \begin{table}[H]
 \small
 \centering
-\caption{Appendix guide for translating synthesis into runtime design choices.}
+\caption{Requirements and contract fields for state decisions.}
 \label{tab:supp-design-guide}
 \begin{tabular}{@{}p{0.25\textwidth}p{0.43\textwidth}p{0.22\textwidth}@{}}
 \toprule
-Recurring synthesis result & Design question & Concrete artifact to look for \\
+Runtime concern & Condition to specify & Contract field \\
 \midrule
-Observability gaps dominate failure analysis & Which signal names the state object, lifecycle stage, delay semantics, and legal action? & typed telemetry and disturbance indicators \\
-Local speedups disappear under composition & Which boundary is hard, which objective is soft, and who wins on conflict? & precedence-aware decision kernel \\
-Lifecycle debt accumulates across updates and movement & Where are admit, place, mutate, expose/transfer, compact, and evict/reclaim made explicit? & lifecycle pipeline with bounded actuation interfaces \\
-Recovery reuses the same state objects as steady state & Which invariants survive migration, replay, rebuild, or restore? & safety envelope and ownership-transfer rules \\
+Delayed observations & Which object and operation does each measurement describe, and when was it taken? & Object identifier, signal and timestamp \\
+Competing actions & Which service limits take precedence when two actions need the same resource? & Admission limits and arbitration \\
+Changes to live state & Which operations may allocate, update, share, compact, or reclaim an object? & Allowed actions by object state \\
+Recovery & Which invariants survive migration, replay, rebuild, or restore? & Ownership, replay position, and visibility \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Contract Principles}
 
-Record the state identity, observation time, and action allowed by that observation. After acting, update the record with the result and any work still pending. A later controller can then distinguish observed load from load already reserved by another action.
+The runtime records the object identity, the time it was observed, and the action authorized by that observation. Once the action runs, the record includes its result and any pending work. A later controller can distinguish measured load from capacity already reserved by another action.
 
 \subsection{Architecture Axes}
 
-Choose a granularity that matches the legal unit of change. Place authorization where controllers can observe or reserve the relevant resources. For an object spanning workers, an embedded controller may need a shared reservation even when its own scheduling is local.
+The unit of change follows the operation's correctness requirements. Local scheduling can remain embedded in a worker, while operations along a shared path need authorization from a controller that can reserve all the affected resources.
 
 \subsection{Anti-Pattern Repairs}
 
-For a read path that defers maintenance, measure both query performance and pending updates. For a moving shard, inject failures on either side of authority commit and verify that replay starts at the committed position.
+Figure~\ref{fig:supp-antipattern-map} relates recurring failures to missing control boundaries. For instance, a faster read path can defer maintenance and leave more pending updates, while a transfer with ambiguous authority can resume at the wrong worker or replay position.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.96\textwidth]{figures/pdf/antipattern_contract_map.pdf}
-\caption{Anti-pattern to contract repair map.}
+\caption{Recurring control failures, the missing boundaries, and the corresponding runtime requirements.}
 \label{fig:supp-antipattern-map}
 \end{figure*}
 
-\subsection{Blueprint Contract Skeleton}
+\subsection{Migration Admission and Recovery}
 
-The worker, link scheduler and recovery coordinator must use the same reservation for a committed transfer. Table~\ref{tab:supp-policy-skeleton} gives the order of decisions.
+Workers and the link scheduler coordinate reservations, and recovery preserves the committed authority and replay position. Table~\ref{tab:supp-policy-skeleton} traces the decisions from observation through restart.
 
 \begin{table*}[t]
 \small
-\caption{Abstract policy skeleton for unified state governance.}
+\caption{Decision sequence for reactive migration.}
 \label{tab:supp-policy-skeleton}
 \begin{tabular}{@{}p{0.09\textwidth}p{0.83\textwidth}@{}}
 \toprule
-Step & Policy skeleton \\
+Step & Runtime decision \\
 \midrule
-1 & \texttt{observe\_signals()} and update telemetry confidence for contention, queueing, local freshness, exposure freshness, and retention pressure. \\
-2 & \texttt{identify\_state\_objects()} whose boundary is currently active: hot operator shards, KV pages, retrieval indexes, replay buffers, or demotion candidates. \\
-3 & Check fresh foreground demand and backpressure at both endpoints and along the path. Defer if a bound is unavailable, pressure reaches the stop threshold, or the candidate exceeds headroom after reservations. \\
-4 & Compare cumulative waiting with the reference placement. Require a write pause within the service limit and enough time remaining after settlement for the move to repay its cost. \\
-5 & Reserve capacity before fencing. Stop issuing batches when foreground pressure rises beyond its bound. Keep the resources and progress records required to complete or abort a committed move. \\
-6 & Restart at a low rate after queues drain and backpressure remains below the lower restart threshold for a recovery interval. Revalidate reservations before the next batch. \\
+1 & The runtime records the age of its demand, contention, and progress observations. \\
+2 & The controller identifies the state contributing to the hotspot and the smallest group of keys that can move independently. \\
+3 & The controller defers a candidate if any required demand bound is missing, backpressure reaches the stop threshold, or the copy exceeds available capacity after reservations. \\
+4 & The move needs a write pause within the service limit and sufficient expected savings in cumulative waiting after settlement. \\
+5 & Reservations precede fencing. Rising foreground pressure stops new batches. The runtime keeps resources and progress records for safe abort before commit or recovery at the new epoch after commit. \\
+6 & Copies resume at a low rate after queues begin to drain and backpressure stays below the restart threshold for the recovery interval. The next batch requires a valid reservation. \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\subsection{Boundary Case Bridges}
 
-Appendix~C instantiates the checklist with a serving revisit, a shard handoff, and index maintenance. The three tests end when the affected request, replay, or query can be observed.
 
-\subsection{Hardware-Conscious Evidence Anchors}
 
-Three costs arise when state moves across hardware. The first comes from its representation: approximate execution and compressed-state systems such as Anda, TurboAttention, QServe, ATOM, VAttention, FlashInfer, SampleAttention, QuantLLM, and related low-bit cache work all show that encoding decisions reshape memory traffic, kernel regularity, and quality loss simultaneously~\cite{fang2025anda,kang2025turboattention,lin2025qserve,zhao2024atom,prabhu2025vattention,ye2025flashinfer,zhu2024sampleattention,xia2024quantllm,dong2024qhitter}. Even systems that make representation look cheaper, such as FuseMax-style lines, do so by shifting complexity into calibration, selection, or error accounting rather than eliminating it~\cite{nayak2024fusemax,kwon2020fvm,jha2025hycache}.
 
-The second is \emph{movement debt}. Systems such as Chimera, HeterInfer, LIA, HETIS, Mercury, WaferLLM, DRAMCache, Tiertune, MoE-lightweight offloading, PhoenixOS, JIT-Serve, MLP offload, Colloid, BeyondHotness, Optimus, Tigon, and MemStrata all show that placement helps only when the runtime can jointly price compute skew, cache residency, interconnect bandwidth, and cross-device movement~\cite{huang2025chimera,chen2025heteroinfer,kim2025lia,mo2025hetis,mercury2025rms,he2025waferllm,hong2024dramcache,lee2025tiertune,cao2025moelightning,wei2025phoenixos,zhang2026jitserve,maurya2025mlpoffload,vuppalapati2024colloid,liu2025beyondhotness,feng2025optimus,huang2025tigon,zhong2024memstrata}. Storage- and I/O-adjacent systems such as AutoScratch, PFSCK, PolarDB, CXL-based designs, Toleo, and VM-control make the same point from another boundary: once state crosses devices or tiers, metadata handling, legality, and transport cost become first-order control variables rather than implementation details~\cite{fu2024autoscratch,domingo2021pfsck,cao2020polardb,ji2025cxl,dong2024toleo,zheng2024vmcu,tabatabai2024fbmm}.
+\subsection{Representation, Placement, and Recovery Costs}
 
-The third is \emph{resilience and repair debt}. Save, ChecknRun, CXL memory-protection work, Concealing, TurboAttention-style repair-aware approximation, SampleAttention, and PFSCK show that movement and representation cannot be priced independently from failure handling, degradation tolerance, or hidden repair cost~\cite{zheng2025save,eisenman2022checknrun,zhao2025equilibria,jin2024concealing,kang2025turboattention,zhu2024sampleattention,domingo2021pfsck}. Heterogeneity-aware execution and server-placement lines such as GMLake, Flex-MoE, Kamath-style overlap, Clap, DecDec, Coruscant, Zico, MEPipe, Clone, PowerInfer, PIMBA, QFactory, and MoC reinforce the same lesson from scheduling: overlap, offload, or recomputation only help if the control overhead and recovery debt stay below the service debt they are meant to avoid~\cite{guo2024gmlake,cao2025moelightning,kamath2025podattention,park2025clap,park2025decdec,joo2025coruscant,zico21,sun2025mepipe,tian2025clone,song2024powerinfer,kim2025pimba,zhang2025qfactory,cai2025moc}.
+The cost of accessing state depends on its representation. QServe and ATOM use quantization to reduce the footprint of inference~\cite{lin2025qserve,zhao2024atom}. The attention path also depends on which entries the runtime uses and how the kernel reaches them, as illustrated by SampleAttention and FlashInfer~\cite{zhu2024sampleattention,ye2025flashinfer}. A representation that saves bytes can change kernel work or output quality. The relevant comparison includes both the work saved and the effect on the application.
 
-Dynamic input pruning with cache-aware masking, near-core decompression, and CXL-centered inference expose different actuators, yet each still ties placement and movement to an explicit runtime choice over state: what may be skipped, decompressed, kept near compute, or shifted into the memory hierarchy~\cite{federici2025dip,gerogiannis2025deca,gu2025cent}. Placement, movement, and state transformation therefore remain one coupled control problem even when the local actuator changes.
+Placement determines which links and memory tiers carry the work. HeterInfer and MoE-Lightning exploit heterogeneous resources in inference~\cite{chen2025heteroinfer,cao2025moelightning}. At a different layer, Colloid changes tiered memory placement to account for contention~\cite{vuppalapati2024colloid}. The layouts improve service only when the avoided work exceeds transfer and contention costs under the workload that uses the state.
 
-Once state crosses a hardware boundary, representation, movement, and recovery costs jointly determine whether a local optimization improves service. The relative cost of each depends on the data path and the failure conditions the system must handle.
+Recovery adds work outside the access path. Check-N-Run reduces checkpoint traffic when training recommender models, while pFSCK parallelizes filesystem checking and repair~\cite{eisenman2022checknrun,domingo2021pfsck}. Their costs arise at different times: checkpoint writes share resources with training, whereas repair governs the time and work needed to restore service after inconsistencies are found.
+
+Near-core decompression and CXL-based inference locate execution and state at different points in the memory hierarchy~\cite{gerogiannis2025deca,gu2025cent}. The costs of movement, representation, and recovery therefore depend on the actual data path and the failure conditions the system must handle.

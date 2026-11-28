@@ -1,6 +1,6 @@
-\section{Cross-Domain Case Walkthroughs}
+\section{Case Studies in Serving, Migration, and Retrieval}
 
-Table~\ref{tab:case-walkthroughs} turns the three running examples into disturbance tests. In each row, start from the same arrivals and state, vary the named decision, and follow both the immediate beneficiaries and the work exposed to its cost.
+The proposed comparisons in Table~\ref{tab:case-walkthroughs} hold the arrivals and initial state fixed. In each case the measurement continues until the request, replay, or query affected by the decision can be observed.
 
 \begin{table}[H]
 \small
@@ -13,14 +13,14 @@ Table~\ref{tab:case-walkthroughs} turns the three running examples into disturba
 Case & Event sequence and comparison & Observable consequences \\
 \midrule
 Serving &
-A leaves a valid, unpinned KV prefix. When B needs pages, reclaim the prefix or make B wait. Revisit A with the original input, model, and adapter~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}. &
-Record pages freed and B's first-token delay. Record A's first-token delay and whether its prefix was loaded or rebuilt. \\
+The allocator retains A's unpinned KV prefix and B waits for pages, or reclaims it so B can start. A returns with the same input, model, and adapter~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}. &
+Pages freed, B's first-token latency, and A's first-token latency through reload or recomputation. \\
 Shard handoff &
-Move independently assignable keys. Inject failure after copying but before the ownership commit, then repeat just after the commit~\cite{carbone2015flink,nasir2019megaphone,mao2025spacker}. &
-Check the authoritative epoch and last committed input position. Track duplicate or missed updates, write pause, peak and end-of-burst backlog, and recovery time. \\
+Independently assignable keys move to a new owner. A failure occurs after copying, either before or after commit~\cite{carbone2015flink,nasir2019megaphone,mao2025spacker}. &
+Authoritative epoch and replay position, duplicate or missed updates, write pause, peak and end-of-burst backlog, and recovery time. \\
 Index update &
-Delete a document while queries arrive. Compare repair schedules under the same update trace and enforce each query's minimum visible version~\cite{singh2021freshdiskann,xu2023spfresh,wang2026candor}. &
-Track visibility lag, recall, and latency during maintenance. Report how often a query waits or is redirected because its local replica has an older version. \\
+A document is deleted while queries arrive. Alternative repair schedules face the same update trace and minimum version requirement~\cite{singh2021freshdiskann,xu2023spfresh,wang2026candor}. &
+Visibility lag, recall, latency, and queries that wait or are redirected because the local replica serves an older version. \\
 \bottomrule
 \end{tabular}
 \end{table}
