@@ -294,7 +294,15 @@ Dataflow makes authority and recovery explicit, while analytics exposes the cost
 \section{Core Dimensions of State Management}
 \label{sec:core-dimensions}
 
-Three examples recur in this section: (A) a streaming fraud detector with skewed account traffic, (B) a multi-tenant LLM assistant under KV-memory pressure, and (C) a RAG service whose corpus changes while queries arrive. Each starts with one state decision and follows the work it creates elsewhere.
+Three examples recur in this section: (A) a streaming fraud detector with skewed account traffic, (B) a multi-tenant LLM assistant under KV-memory pressure, and (C) a RAG service whose corpus changes while queries arrive. Each starts with one state decision and follows the work it creates elsewhere. Figure~\ref{fig:running-examples} links each decision to the work that waits or resumes afterward.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/pdf/running_examples_triptych.pdf}
+\caption{Three recurring state decisions. The migration copy competes with account updates, a prefix eviction trades earlier admission for later prefill, and index repair changes which version a query can use.}
+\Description{Three rows link each case to the state under pressure, the runtime decision, and its effect on subsequent work.}
+\label{fig:running-examples}
+\end{figure}
 
 \subsection{State Access and Scheduling}
 
@@ -356,7 +364,15 @@ Session A has finished its first request, and the worker retains its unpinned KV
 
 If A's prefix is retained, B must wait for another in-flight request to finish and release enough pages. Assume this adds 10~ms to B's first-token latency. Evicting the prefix frees the pages immediately and has negligible direct cost. If A returns with probability \(p\) before it would have been evicted anyway, and there is at most one return, eviction changes summed TTFT by \(-10+p d\)~ms per episode. Here \(d\) is the additional latency on A's visit. A 4~ms recomputation penalty favors eviction for every \(p\). A 20~ms penalty favors retention when \(p>0.5\). Both policies must satisfy the per-request latency budget. All inputs in this example are hypothetical.
 
-A valid remote copy changes the tradeoff. Following MemServe's rule of comparing transfer time with avoided prefill~\cite[Sec.~5.3.1]{hu2024memserve}, consider a hypothetical 16~MB copy with 2~ms of setup on the critical path. Reloading takes 6~ms at 4~GB/s and 22~ms at 0.8~GB/s (decimal units). With a 20~ms recomputation cost, the crossover is about 0.89~GB/s. At \(p=0.75\), eviction increases expected summed TTFT by 5~ms at the slower rate, where A recomputes, and decreases it by 5.5~ms at the faster rate, where A reloads.
+A valid remote copy changes the tradeoff. Following MemServe's rule of comparing transfer time with avoided prefill~\cite[Sec.~5.3.1]{hu2024memserve}, consider a hypothetical 16~MB copy with 2~ms of setup on the critical path. Reloading takes 6~ms at 4~GB/s and 22~ms at 0.8~GB/s (decimal units). With a 20~ms recomputation cost, the crossover is about 0.89~GB/s. At \(p=0.75\), eviction increases expected summed TTFT by 5~ms at the slower rate, where A recomputes, and decreases it by 5.5~ms at the faster rate, where A reloads. Figure~\ref{fig:kv-reload-crossover} shows why the same eviction has opposite effects at the two bandwidths.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.67\linewidth]{figures/pdf/kv_reload_crossover.pdf}
+\caption{Reload versus recomputation in the hypothetical KV example. The 16~MB reload with 2~ms of setup is faster than a 20~ms recomputation above approximately 0.89~GB/s.}
+\Description{Reload time decreases with bandwidth, crossing the constant 20 millisecond recomputation line at 0.89 gigabytes per second.}
+\label{fig:kv-reload-crossover}
+\end{figure}
 
 B gains from earlier admission, while A's delay depends on whether a valid copy survives and how quickly the worker can retrieve it. Section~\ref{sec:comparative-synthesis} takes up the cases in which state also carries write authority or cannot be reconstructed.
 
@@ -557,7 +573,15 @@ Workers acquire shared per-resource tokens and any destination leases before fen
 \paragraph{Worked example: peak backlog versus eventual relief.}
 Consider two fluid queues, initially empty, with capacities of 100 records/s each. A four-second burst offers the source 110 records/s, and the destination receives 50 records/s. A movable group accounts for 30 records/s of the source burst. Assume eager migration takes the first two seconds and lowers the source's available foreground service to 85 records/s during the copy. Traffic shifts only after the handoff. The example assumes no retries, drops, or further fencing delays and enough destination capacity throughout.
 
-Under fixed placement, the source backlog grows at 10 records/s and peaks at 40 records at the end of the burst. Under eager migration, it grows at 25 records/s during the copy and reaches 50 records at handoff. The shifted placement leaves 80 records/s of load at each endpoint. The source then drains its pending records at 20 records/s until the burst ends, leaving 10 records. Thus the eager policy improves the end-of-burst backlog while raising the peak by 25\%. The saturation-aware rule defers this candidate at burst onset because the foreground demand already exceeds source capacity. With all other decisions held fixed, the resulting backlog equals the fixed-placement trace.
+Under fixed placement, the source backlog grows at 10 records/s and peaks at 40 records at the end of the burst. Under eager migration, it grows at 25 records/s during the copy and reaches 50 records at handoff. The shifted placement leaves 80 records/s of load at each endpoint. The source then drains its pending records at 20 records/s until the burst ends, leaving 10 records. Thus the eager policy improves the end-of-burst backlog while raising the peak by 25\%. The saturation-aware rule defers this candidate at burst onset because the foreground demand already exceeds source capacity. With all other decisions held fixed, the resulting backlog equals the fixed-placement trace. Figure~\ref{fig:migration-backlog-trace} locates the eager policy's peak at handoff, before the new placement begins to drain the queue.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.67\linewidth]{figures/pdf/migration_backlog_trace.pdf}
+\caption{Source backlog during the hypothetical four-second burst. The eager copy raises peak backlog from 40 to 50 records but lowers backlog at burst end from 40 to 10. The guarded policy defers the copy and follows the fixed-placement curve.}
+\Description{Fixed placement and guarded deferral rise linearly to 40 records at four seconds. Eager migration reaches 50 at the two-second handoff and then falls to 10.}
+\label{fig:migration-backlog-trace}
+\end{figure}
 
 For a burst of length \(H\) and copy duration \(\tau\le H\), the peak comparison for these rates reverses at \(25\tau=10H\). The eager copy has the larger peak if \(\tau>0.4H\). This calculation isolates the feedback risk from lost capacity and uses assumed rates, not system measurements. As utilization approaches one, stochastic queueing can further magnify a service-rate loss~\cite{kingman1961single}. Table~\ref{tab:disturbance-evaluation-matrix} proposes varying burst duration and copy cost independently and measuring both peak and end-of-burst backlog.
 
