@@ -1,0 +1,28 @@
+\begin{tikzpicture}[x=2.22cm,y=0.09cm,font=\sffamily\small]
+\definecolor{reloadblue}{HTML}{285F91}
+\definecolor{recomputeorange}{HTML}{A95018}
+\draw[black!15,thin] (0.58,10) -- (4.43,10) (0.58,30) -- (4.43,30);
+\draw[black!80,line width=0.65pt] (0.58,31) -- (0.58,0) -- (4.43,0);
+\foreach \v in {0,10,20,30} {
+  \draw[black!80] (0.58,\v) -- ++(-0.045,0) node[left=2pt] {\v};
+}
+\foreach \v in {1,2,3,4} {
+  \draw[black!80] (\v,0) -- ++(0,-0.80) node[below=2pt] {\v};
+}
+\node[rotate=90] at (0.24,15.5) {Additional time for A (ms)};
+\node at (2.51,-6.9) {Effective transfer bandwidth (GB/s)};
+
+\draw[recomputeorange,densely dashed,line width=1pt] (0.58,20) -- (4.43,20);
+\draw[reloadblue,line width=1.05pt] plot[domain=0.58:4.43,samples=65] (\x,{2+16/\x});
+\draw[black!60,densely dotted] (0.8889,0) -- (0.8889,20);
+\draw[black,fill=white] (0.8889,20) circle[radius=1.6pt];
+\node[anchor=west,fill=white,inner sep=2pt] at (1.70,15.15) {Crossover at 0.89 GB/s};
+\draw[black!65,-{Stealth[length=1.5mm]},line width=0.5pt] (1.69,15.15) -- (0.918,19.5);
+
+\fill[reloadblue] (0.8,22) circle[radius=1.7pt];
+\node[anchor=south west,text=reloadblue] at (0.81,22.8) {22 ms at 0.8 GB/s};
+\fill[reloadblue] (4,6) circle[radius=1.7pt];
+\node[anchor=south east,text=reloadblue] at (4.04,7.00) {6 ms at 4 GB/s};
+\node[anchor=south east,text=recomputeorange] at (4.4,20.65) {Recompute (20 ms)};
+\node[anchor=north west,text=reloadblue] at (2.66,7.7) {Reload};
+\end{tikzpicture}
