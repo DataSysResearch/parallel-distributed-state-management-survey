@@ -16,11 +16,13 @@
 \newcommand{\sysproblem}{state management in parallel and distributed systems\xspace}
 \newcommand{\inlinefigurewithcaption}[4]{%
   \begin{center}
+    \begin{minipage}{\linewidth}\centering%
     \refstepcounter{figure}%
     \includegraphics[#1]{#2}\par
     \smallskip
     {\small Fig.~\thefigure.~#3\par}%
     \label{#4}%
+    \end{minipage}%
   \end{center}
 }
 \makeatletter
@@ -38,9 +40,9 @@
 \renewcommand{\bibnumfmt}[1]{[S#1]}
 
 \appendix
-\section*{Appendix}
+\section*{Supplement to Beyond Storage}
 
-The supplement uses its own reference numbering, [S1], [S2], and so on.
+References in this supplement carry the prefix S (for example, [S1]).
 
 \input{supplement_sections/extended_landscape}
 \input{supplement_sections/extended_design_notes}

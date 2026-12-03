@@ -6,6 +6,7 @@
 \centering
 \includegraphics[width=0.94\textwidth]{figures/pdf/access_scheduling_designspace.pdf}
 \caption{Access-scheduling design space for locality, legality, transfer, and recovery.}
+\Description{Access signals identify contention and locality. Version and progress checks constrain placement, transfer, and recovery.}
 \label{fig:supp-access-designspace}
 \end{figure*}
 
@@ -21,14 +22,15 @@ In Ethernet-attached flash storage, Shadow Views distributes the telemetry used 
 
 Allocating state for a new request and deciding what to keep after it finishes draw on the same memory budget. Orca schedules at iteration boundaries, while PagedAttention allocates KV blocks as requests grow~\cite{yu2022orca,kwon2023pagedattention}. AlpaServe uses model parallelism for statistical multiplexing across models, and Aegaeon pools GPU execution for concurrently served models~\cite{li2023alpaserve,xiang2025aegaeon}. Adapter residency is a different decision: dLoRA jointly migrates requests and adapters and selects when to merge an adapter with the base weights~\cite{wu2024dlora}. The state needed to serve the next request changes depending on whether the runtime moves model execution, adapter weights, or a KV block.
 
-CachedAttention stores historical KV data across memory and storage tiers and overlaps I/O with inference. HCache retains intermediate representations from which the worker reconstructs the cache~\cite{gao2025cachedattention,gao2025hcache}. Both address a returning request. Prompt Cache shares compatible prompt modules, while FastTree organizes attention around shared prefixes in tree-structured inference~\cite{gim2024promptcache,pan2025fasttree}. The latter mechanisms save work by sharing active computation or its results. Their savings answer a different question from how long it takes to restore an inactive conversation.
+CachedAttention stores historical KV data across memory and storage tiers and overlaps I/O with inference. HCache retains intermediate representations from which the worker reconstructs the cache~\cite{gao2025cachedattention,gao2025hcache}. Both address a returning request. Prompt Cache shares compatible prompt modules, while FastTree organizes attention around shared prefixes in tree-structured inference~\cite{gim2024promptcache,pan2025fasttree}. Sharing work across matching prefixes reduces repeated computation. Restoring an inactive conversation also requires locating its state and measuring the delay before decoding can resume.
 
-Offloading changes where the runtime pays for attention. FlexGen schedules execution and movement across GPU, host memory, and disk for throughput-oriented workloads~\cite{sheng2023flexgen}. Weaver offloads attention in multi-model serving, and InstAttention places decode attention and its KV data on computational storage devices~\cite{gao2025weaver,pan2025instattention}. InfiniGen reduces the host-to-GPU fetch by predicting which KV entries the next layer will need~\cite{infinigen2024}. Keeping more KV off-device can save GPU capacity, but the benefit depends on the effective bandwidth and, for selective fetching, the quality of the resulting output. Duplex instead co-designs hardware for inference workloads including grouped-query attention and mixture-of-experts models~\cite{yun2024duplex}. Its device-level evaluation addresses where inference work runs.
+Offloading changes where the runtime pays for attention. FlexGen schedules execution and movement across GPU, host memory, and disk for throughput-oriented workloads~\cite{sheng2023flexgen}. Weaver offloads attention in multi-model serving, and InstAttention places decode attention and its KV data on computational storage devices~\cite{gao2025weaver,pan2025instattention}. InfiniGen reduces the host-to-GPU fetch by predicting which KV entries the next layer will need~\cite{infinigen2024}. Keeping more KV off-device can save GPU capacity, but the benefit depends on the effective bandwidth and, for selective fetching, the quality of the resulting output. Duplex instead co-designs hardware for inference workloads including grouped-query attention and mixture-of-experts models~\cite{yun2024duplex}. Its device-level results address the cost of executing those kernels. Offload also changes which transfers lie on a request's critical path.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.94\textwidth]{figures/pdf/kvcache_lifecycle.pdf}
 \caption{KV-cache lifecycle from request admission to reclamation. Releasing pages frees room for new work and may add restoration work on a later visit.}
+\Description{The stages follow KV pages from admission and allocation through use, sharing, and reclamation. A later visit may require a reload or a new prefill.}
 \label{fig:supp-kvcache-lifecycle}
 \end{figure*}
 
@@ -36,16 +38,17 @@ The lifecycle in Figure~\ref{fig:supp-kvcache-lifecycle} connects the working se
 
 \subsection{Retrieval and Retention Governance}
 
-Retrieval quality depends on when a lookup runs and on which index version it can see. Self-RAG decides during generation whether to retrieve documents, and FlowRAG adapts the retriever as its reuse quality changes~\cite{asai2024selfrag,zhang2026flowrag}. FreshDiskANN exposes recent inserts before merging them into the disk graph, while Milvus and Manu manage concurrent access as indexed state changes~\cite{singh2021freshdiskann,wang2021milvus,guo2022manu}. CANDOR-Bench examines retrieval under changing corpora~\cite{wang2026candor}. Results at fixed index versions can therefore answer a different question from measurements that include maintenance and delays in publication.
+Retrieval quality depends on when a lookup runs and on which index version it can see. Self-RAG decides during generation whether to retrieve documents, and FlowRAG adapts the retriever as its reuse quality changes~\cite{asai2024selfrag,zhang2026flowrag}. FreshDiskANN exposes recent inserts before merging them into the disk graph, while Milvus and Manu manage concurrent access as indexed state changes~\cite{singh2021freshdiskann,wang2021milvus,guo2022manu}. CANDOR-Bench examines retrieval under changing corpora~\cite{wang2026candor}. A fixed-version benchmark measures how well the current index answers queries. An update benchmark must also establish when a new document becomes searchable.
 
 Continual learning places several decisions on the same memory budget. EWC protects parameters, while iCaRL, GDumb, and StreamFP select examples to keep~\cite{kirkpatrick2017ewc,rebuffi2017icarl,prabhu2020gdumb,li2026streamfp}. GEM and A-GEM use earlier examples to constrain an update, while MIR and DER use retained data for replay~\cite{lopez2017gem,chaudhry2019agem,aljundi2019mir,buzzega2020der}. REMIND stores compressed features, and Ferret addresses shrinking memory budgets~\cite{hayes2020remind,zhou2025ferret}. These policies affect different stages of the same loop: which information survives, how it reaches a later update, and what can be reconstructed when the budget contracts.
 
-An older index replica can still serve queries whose version requirements it meets. An evicted example with no other copy cannot enter a later update. The former cost appears in visibility lag or retrieval quality, while the latter appears in training coverage and earlier-task accuracy.
+An older index replica can still serve queries whose version requirements it meets. An evicted example with no other copy cannot enter a later update. For an index, measure which versions queries actually saw and the recall they achieved. For a learner, follow the missing example's class through later updates and measure accuracy on earlier tasks.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.94\textwidth]{figures/pdf/retention_strategy_taxonomy.pdf}
 \caption{Retention strategies grouped by the mechanism that preserves or reuses information under a memory budget.}
+\Description{The diagram groups retention mechanisms by how information survives and by the constraints that govern its later use.}
 \label{fig:supp-retention-taxonomy}
 \end{figure*}
 
@@ -57,16 +60,16 @@ SuperNeurons manages activation liveness through retention, recomputation, and o
 
 \subsection{Recovery and Visibility Under Failure}
 
-Recovery restores both the object and the metadata required to use it. A recovered KV page needs its compatibility information, while an index segment needs the version that queries may observe. Rebuilding, deleting, or compacting a segment can change that visibility.
+Recovery restores both the object and the metadata required to use it. A recovered KV page needs its compatibility information, while an index segment needs the version that queries may observe. A compaction that preserves a replica's visible version may still delay queries by competing for I/O. Publishing a deletion changes which results the replica may return.
 
 A crash, a network partition, and delayed telemetry leave different information available to a controller~\cite{chandy1985snapshot,corbett2012spanner,ongaro2014raft,mao2023morphstream,zhao2024recovery,wang2026candor,zhang2026flowrag}. Replay relies on a recorded input boundary, while a partition can make an otherwise live owner unreachable. Whether a replica may publish a version or acquire authority depends on the guarantees of its recovery protocol under the relevant failure.
 
 \subsection{State Decisions Across Workloads}
 
-In state-machine replication, replicas apply an agreed sequence of commands to the same starting state~\cite{schneider1990state}. This makes update order part of the correctness condition. Figure~\ref{fig:supp-poster-overview} relates that access constraint to execution costs and reuse across the surveyed domains.
+Replicated state machines begin in the same state and execute a common command sequence~\cite{schneider1990state}. Deterministic execution then preserves agreement. Figure~\ref{fig:supp-poster-overview} relates that access constraint to execution costs and reuse across the surveyed domains.
 
 \inlinefigurewithcaption
-  {width=0.9\linewidth}
+  {width=0.78\linewidth}
   {figures/pdf/poster_core_overview.pdf}
   {The three dimensions of state management across the surveyed system domains.}
   {fig:supp-poster-overview}

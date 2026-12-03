@@ -1,6 +1,6 @@
 \section{Case Studies in Serving, Migration, and Retrieval}
 
-The proposed comparisons in Table~\ref{tab:case-walkthroughs} hold the arrivals and initial state fixed. In each case the measurement continues until the request, replay, or query affected by the decision can be observed.
+The proposed comparisons in Table~\ref{tab:case-walkthroughs} hold the arrivals and initial state fixed. For serving, this means waiting for the evicted session to return. For a shard or an index, it means observing the first updates after restart or the queries issued while a deletion takes effect.
 
 \begin{table}[H]
 \small
@@ -16,8 +16,8 @@ Serving &
 The allocator retains A's unpinned KV prefix and B waits for pages, or reclaims it so B can start. A returns with the same input, model, and adapter~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}. &
 Pages freed, B's first-token latency, and A's first-token latency through reload or recomputation. \\
 Shard handoff &
-Independently assignable keys move to a new owner. A failure occurs after copying, either before or after commit~\cite{carbone2015flink,nasir2019megaphone,mao2025spacker}. &
-Authoritative epoch and replay position, duplicate or missed updates, write pause, peak and end-of-burst backlog, and recovery time. \\
+Independently assignable keys move to a new owner. In separate runs, a worker fails after copying, just before or just after the ownership commit~\cite{carbone2015flink,nasir2019megaphone,mao2025spacker}. &
+Authoritative epoch and replay position, duplicate or missed updates, write pause, peak and end-of-burst backlog for the same keys across both owners, and recovery time. \\
 Index update &
 A document is deleted while queries arrive. Alternative repair schedules face the same update trace and minimum version requirement~\cite{singh2021freshdiskann,xu2023spfresh,wang2026candor}. &
 Visibility lag, recall, latency, and queries that wait or are redirected because the local replica serves an older version. \\
