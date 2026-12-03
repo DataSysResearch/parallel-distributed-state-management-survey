@@ -1,10 +1,8 @@
 \section{Runtime Contracts and Migration Decisions}
 
-
-
 \subsection{Contract Fields}
 
-The fields in Table~\ref{tab:supp-design-guide} connect a state decision to the observations and invariants it depends on.
+Table~\ref{tab:supp-design-guide} specifies what a controller must know before it acts and what the recovery path must preserve.
 
 \begin{table}[H]
 \small
@@ -25,7 +23,7 @@ Recovery & Which invariants survive migration, replay, rebuild, or restore? & Ow
 
 \subsection{Contract Principles}
 
-The runtime records the object identity, the time it was observed, and the action authorized by that observation. Once the action runs, the record includes its result and any pending work. A later controller can distinguish measured load from capacity already reserved by another action.
+A decision record ties an observation and its timestamp to a particular object and authorization. Once the action runs, the record includes its result and any pending work. A later controller can distinguish measured load from capacity already reserved by another action.
 
 \subsection{Architecture Axes}
 
@@ -39,6 +37,7 @@ Figure~\ref{fig:supp-antipattern-map} relates recurring failures to missing cont
 \centering
 \includegraphics[width=0.96\textwidth]{figures/pdf/antipattern_contract_map.pdf}
 \caption{Recurring control failures, the missing boundaries, and the corresponding runtime requirements.}
+\Description{Rows connect failures such as ambiguous ownership or competing reservations to the missing check and the interface that can enforce it.}
 \label{fig:supp-antipattern-map}
 \end{figure*}
 
@@ -57,22 +56,18 @@ Step & Runtime decision \\
 1 & The runtime records the age of its demand, contention, and progress observations. \\
 2 & The controller identifies the state contributing to the hotspot and the smallest group of keys that can move independently. \\
 3 & The controller defers a candidate if any required demand bound is missing, backpressure reaches the stop threshold, or the copy exceeds available capacity after reservations. \\
-4 & The move needs a write pause within the service limit and sufficient expected savings in cumulative waiting after settlement. \\
+4 & Check the write-pause limit and expected net waiting saved. If the contract also caps peak backlog relative to fixed placement, verify that comparison for the protected traffic before fencing. \\
 5 & Reservations precede fencing. Rising foreground pressure stops new batches. The runtime keeps resources and progress records for safe abort before commit or recovery at the new epoch after commit. \\
 6 & Copies resume at a low rate after queues begin to drain and backpressure stays below the restart threshold for the recovery interval. The next batch requires a valid reservation. \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-
-
-
-
 \subsection{Representation, Placement, and Recovery Costs}
 
 The cost of accessing state depends on its representation. QServe and ATOM use quantization to reduce the footprint of inference~\cite{lin2025qserve,zhao2024atom}. The attention path also depends on which entries the runtime uses and how the kernel reaches them, as illustrated by SampleAttention and FlashInfer~\cite{zhu2024sampleattention,ye2025flashinfer}. A representation that saves bytes can change kernel work or output quality. The relevant comparison includes both the work saved and the effect on the application.
 
-Placement determines which links and memory tiers carry the work. HeterInfer and MoE-Lightning exploit heterogeneous resources in inference~\cite{chen2025heteroinfer,cao2025moelightning}. At a different layer, Colloid changes tiered memory placement to account for contention~\cite{vuppalapati2024colloid}. The layouts improve service only when the avoided work exceeds transfer and contention costs under the workload that uses the state.
+Placement determines which links and memory tiers carry the work. HeterInfer and MoE-Lightning exploit heterogeneous resources in inference~\cite{chen2025heteroinfer,cao2025moelightning}. At a different layer, Colloid changes tiered memory placement to account for contention~\cite{vuppalapati2024colloid}. When comparing placements, count transfer time and queueing on the path that the foreground request actually uses.
 
 Recovery adds work outside the access path. Check-N-Run reduces checkpoint traffic when training recommender models, while pFSCK parallelizes filesystem checking and repair~\cite{eisenman2022checknrun,domingo2021pfsck}. Their costs arise at different times: checkpoint writes share resources with training, whereas repair governs the time and work needed to restore service after inconsistencies are found.
 
