@@ -1,16 +1,16 @@
 \section{State Decisions Within Domains}
 
-\subsection{Access-Scheduling Design Space}
+\subsection{Access and Ownership During a Handoff}
 
-\begin{figure*}[t]
+\begin{figure*}[!htbp]
 \centering
-\includegraphics[width=0.94\textwidth]{figures/pdf/access_scheduling_designspace.pdf}
-\caption{Access-scheduling design space for locality, legality, transfer, and recovery.}
-\Description{Access signals identify contention and locality. Version and progress checks constrain placement, transfer, and recovery.}
+\includegraphics[width=0.98\textwidth]{figures/pdf/access_scheduling_designspace.pdf}
+\caption{Handoff of one ordered stream. The old owner processes records through \(k\). The new owner takes over at commit and applies the buffered records beginning at \(k+1\).}
+\Description{The source sends a snapshot and subsequent updates. A write fence holds new records until the destination has state through record k and the transfer of authority commits.}
 \label{fig:supp-access-designspace}
 \end{figure*}
 
-The controller in Figure~\ref{fig:supp-access-designspace} uses queue and locality signals to estimate the cost of reaching an object. The version and progress record determine which workers can serve it and where execution resumes after a move.
+Figure~\ref{fig:supp-access-designspace} separates the arrival of bytes from the transfer of write authority. Before commit the old owner can resume after an abort. After commit the new owner starts from the recorded position. The fence delays records in transit, so they contribute to backlog even while neither worker is applying them.
 
 TicToc computes transaction timestamps from record metadata, while Percolator uses timestamped versions and locks to coordinate incremental updates~\cite{yu2016tictoc,peng2010percolator}. NAM-DB changes how transactions access disaggregated state over RDMA while retaining snapshot isolation~\cite{zamanian2017endmyth}. RACE exposes remote hash-table access through one-sided RDMA operations~\cite{zuo2021race}. A remote lookup incurs a data transfer. Moving write authority also requires agreement on which worker can apply the next update.
 
@@ -29,30 +29,30 @@ Offloading changes where the runtime pays for attention. FlexGen schedules execu
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.94\textwidth]{figures/pdf/kvcache_lifecycle.pdf}
-\caption{KV-cache lifecycle from request admission to reclamation. Releasing pages frees room for new work and may add restoration work on a later visit.}
-\Description{The stages follow KV pages from admission and allocation through use, sharing, and reclamation. A later visit may require a reload or a new prefill.}
+\caption{Two paths for the 16~MB prefix in Section~3.4 of the main text. At 1~GB/s, eviction saves B 10~ms on admission and costs A 18~ms if it returns before expiration.}
+\Description{Keeping A's unpinned pages delays B and permits local reuse by A. Eviction admits B immediately and requires a reload if A returns.}
 \label{fig:supp-kvcache-lifecycle}
 \end{figure*}
 
-In Figure~\ref{fig:supp-kvcache-lifecycle}, placement and sharing determine whether a later request can reuse local pages, fetch a remote copy, or repeat prefill. Reclamation can admit a new request immediately, with the cost of restoration falling on the next matching request.
+The two branches in Figure~\ref{fig:supp-kvcache-lifecycle} differ in when the delay occurs. B always saves 10~ms under eviction. A pays 18~ms only on a return visit. At a return probability of 0.75, keeping the prefix saves \(0.75\times18-10=3.5\)~ms in expectation.
 
 \subsection{Retrieval and Retention Governance}
 
 Self-RAG controls when generation calls the retriever, while FlowRAG adapts the retriever as its input distribution changes~\cite{asai2024selfrag,zhang2026flowrag}. A separate decision determines what is searchable. FreshDiskANN exposes inserts before merging them into the disk graph, and Milvus and Manu manage concurrent access to evolving index state~\cite{singh2021freshdiskann,wang2021milvus,guo2022manu}. Workloads with continuous updates, as in CANDOR-Bench~\cite{wang2026candor}, make it possible to examine query behavior during maintenance.
 
-After a deletion, a stale replica may return the deleted neighbor and achieve perfect recall against its own snapshot. A replica that has applied the deletion can still miss the nearest surviving vector. The served version reveals the first error. Recall on that version reveals the second.
+The deletion in Figure~5 of the main text changes the nearest eligible document from X to Y. A search can return X from an outdated replica or miss Y on a current one. The first error calls for a change in routing or publication. The second concerns search accuracy.
 
 Continual learning places several decisions on the same memory budget. EWC protects parameters, while iCaRL, GDumb, and StreamFP select examples to keep~\cite{kirkpatrick2017ewc,rebuffi2017icarl,prabhu2020gdumb,li2026streamfp}. GEM and A-GEM use earlier examples to constrain an update, while MIR and DER use retained data for replay~\cite{lopez2017gem,chaudhry2019agem,aljundi2019mir,buzzega2020der}. REMIND stores compressed features, and Ferret addresses shrinking memory budgets~\cite{hayes2020remind,zhou2025ferret}. The retained representation determines which information a later update can recover after the budget contracts.
 
-\begin{figure*}[t]
+\begin{figure*}[!htbp]
 \centering
-\includegraphics[width=0.94\textwidth]{figures/pdf/retention_strategy_taxonomy.pdf}
-\caption{Retention strategies grouped by the mechanism that preserves or reuses information under a memory budget.}
-\Description{The diagram groups retention mechanisms by how information survives and by the constraints that govern its later use.}
+\includegraphics[width=0.96\textwidth]{figures/pdf/retention_strategy_taxonomy.pdf}
+\caption{Four ways to preserve information across training updates. Selection determines what survives, compression changes its representation, and replay or parameter protection shapes the next update.}
+\Description{Parameter protection uses importance weights, selection stores examples, replay uses earlier data or outputs, and compression stores feature codes.}
 \label{fig:supp-retention-taxonomy}
 \end{figure*}
 
-Figure~\ref{fig:supp-retention-taxonomy} groups the strategies by the work they affect. Admission sets the coverage of future updates, replay determines when stored information returns to training, and compression changes what that replay can recover.
+These mechanisms can operate together (Figure~\ref{fig:supp-retention-taxonomy}). For instance, the learner can select an example, compress its features, and replay them during a later update. Parameter protection acts directly on the update through the penalty on changes to important weights.
 
 \subsection{Activation Retention in Training}
 
@@ -66,10 +66,10 @@ After a crash, the runtime needs a consistent recovery point and an input positi
 
 \subsection{State Decisions Across Workloads}
 
-Replicas agree after deterministic execution of the same ordered commands from the same initial state~\cite{schneider1990state}. The command history limits which replicas can serve a read. Placement and reuse determine its cost (Figure~\ref{fig:supp-poster-overview}).
+Replicas agree after deterministic execution of the same ordered commands from the same initial state~\cite{schneider1990state}. A replay position therefore helps establish which replica can serve a read. For a cached prefix, the analogous check covers the model, adapter, and token sequence. Figure~\ref{fig:supp-poster-overview} compares the eligibility and execution decisions for five objects and the state each leaves for the next operation.
 
 \inlinefigurewithcaption
-  {width=0.78\linewidth}
+  {width=0.98\linewidth}
   {figures/pdf/poster_core_overview.pdf}
-  {The three dimensions of state management across the surveyed system domains.}
+  {How access, execution, and reuse interact for five state objects. A shard carries a replay position into its next operation, while a buffer carries the examples still available to later updates.}
   {fig:supp-poster-overview}

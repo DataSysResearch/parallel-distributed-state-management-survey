@@ -1,31 +1,52 @@
-\begin{tikzpicture}[x=2.07cm,y=0.053cm,font=\sffamily\small]
-\definecolor{fixedblue}{HTML}{285F91}
-\definecolor{eagerorange}{HTML}{A95018}
-\definecolor{copyshade}{HTML}{FAE5D5}
-\fill[copyshade] (0,0) rectangle (2,57);
-\draw[black!15,thin] (0,10) -- (4,10) (0,20) -- (4,20) (0,30) -- (4,30) (0,40) -- (4,40) (0,50) -- (4,50);
-\draw[black!75,line width=0.65pt] (0,57) -- (0,0) -- (4.03,0);
-\draw[black!50,densely dotted] (2,0) -- (2,57);
-\foreach \v in {0,10,20,30,40,50} {
-  \draw[black!80] (0,\v) -- ++(-0.055,0) node[left=2pt] {\v};
-}
-\foreach \v in {0,1,2,3,4} {
-  \draw[black!80] (\v,0) -- ++(0,-1.3) node[below=2pt] {\v};
-}
-\node[rotate=90] at (-0.36,27) {Source backlog (records)};
-\node at (2,-15.0) {Time since burst onset (s)};
-\node[text=eagerorange] at (0.99,51) {Eager copy};
-\node[anchor=west] at (2.07,54) {Handoff (50 records)};
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\small,
+  head/.style={font=\sffamily\bfseries\small,align=center},
+  box/.style={draw=black!90,line width=.65pt,align=center,inner sep=2pt},
+  flow/.style={draw=black!90,-{Stealth[length=1.9mm]},line width=.76pt},
+  note/.style={font=\sffamily\footnotesize,align=center}]
+\definecolor{sky}{HTML}{DFEAF6}
+\definecolor{warm}{HTML}{FAE5D5}
+\definecolor{cool}{HTML}{E1EED9}
+\definecolor{pale}{HTML}{F1F3F5}
+\definecolor{navy}{HTML}{225780}
+\definecolor{rust}{HTML}{A44912}
 
-\draw[fixedblue,densely dashed,line width=1.05pt] (0,0) -- (4,40);
-\draw[eagerorange,line width=1.05pt] (0,0) -- (2,50) -- (4,10);
-\fill[eagerorange] (2,50) circle[radius=1.7pt];
-\fill[eagerorange] (4,10) circle[radius=1.7pt];
-\draw[fixedblue,fill=white,line width=0.8pt] (4,40) circle[radius=1.7pt];
-\draw[fixedblue,densely dashed,line width=1.05pt] (0.62,64) -- (0.94,64);
-\node[anchor=west,text=fixedblue] at (0.96,64) {Fixed placement and guarded deferral};
-\node[anchor=south east,text=eagerorange] at (3.14,9) {Eager migration};
-\draw[eagerorange,line width=0.5pt] (3.08,17.5) -- (3.08,27.4);
-\node[anchor=west,text=eagerorange] at (4.06,10) {10};
-\node[anchor=west,text=fixedblue] at (4.06,40) {40};
+\tikzset{fixed/.style={navy,dash pattern=on 4pt off 2pt,line width=1.1pt},
+ eager/.style={rust,line width=1.16pt}}
+\draw[fixed] (2.0,4.07)--(2.82,4.07);
+\node[anchor=west] at (2.85,4.07) {Fixed placement or guarded deferral};
+\draw[eager] (9.14,4.07)--(9.96,4.07);
+\node[anchor=west] at (9.99,4.07) {Eager migration};
+\foreach \i/\title/\ylab in {0/(a) Source backlog/Records,1/(b) Cumulative waiting/Record-seconds}{
+  \begin{scope}[xshift=\i*7.85cm,x=1.41cm]
+    \fill[warm] (0,0) rectangle (2,3.0);
+    \node[head] at (2,3.45) {\title};
+    \draw[black!18,line width=.4pt] (0,1)--(4,1) (0,2)--(4,2) (0,3)--(4,3);
+    \draw[line width=.65pt] (0,3)--(0,0)--(4,0);
+    \foreach \x in {0,1,2,3,4}{\draw (\x,0)--++(0,-.066) node[below=1pt,note]{\x};}
+    \draw[densely dotted] (2,0)--(2,3);
+    \node[rotate=90] at (-.65,1.5) {\ylab};
+    \node[note,anchor=west] at (.07,2.72) {Copy in progress};
+    \ifnum\i=0
+      \foreach \y in {0,10,...,60}{\draw (0,\y/20)--++(-.05,0) node[left=1pt,note]{\y};}
+      \draw[fixed] (0,0)--(4,2);
+      \draw[eager] (0,0)--(2,2.5)--(4,.5);
+      \fill[rust] (2,2.5) circle[radius=1.8pt] (4,.5) circle[radius=1.8pt];
+      \draw[navy,fill=white,line width=.8pt] (4,2) circle[radius=1.8pt];
+      \node[note,anchor=west] at (2.10,2.71) {Handoff at 50};
+      \node[anchor=west,text=navy,head] at (4.03,2) {40};
+      \node[anchor=west,text=rust,head] at (4.03,.5) {10};
+      \draw[fill=white] (3,1.5) circle[radius=1.7pt];
+    \else
+      \foreach \y in {0,20,...,120}{\draw (0,\y/40)--++(-.05,0) node[left=1pt,note]{\y};}
+      \draw[fixed] plot[domain=0:4,samples=81] (\x,{\x*\x/8});
+      \draw[eager] plot[domain=0:2,samples=51] (\x,{.3125*\x*\x})
+        -- plot[domain=2:4,samples=51] (\x,{1.25+1.25*(\x-2)-.25*(\x-2)^2});
+      \fill[rust] (2,1.25) circle[radius=1.8pt] (4,2.75) circle[radius=1.8pt];
+      \draw[navy,fill=white,line width=.8pt] (4,2) circle[radius=1.8pt];
+      \node[anchor=west,text=navy,head] at (4.03,2) {80};
+      \node[anchor=west,text=rust,head] at (4.03,2.75) {110};
+    \fi
+  \end{scope}
+}
+\node at (6.74,-.83) {Time since burst onset (s)};
 \end{tikzpicture}

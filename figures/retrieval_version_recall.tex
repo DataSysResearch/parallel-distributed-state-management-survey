@@ -1,0 +1,37 @@
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\small,
+  head/.style={font=\sffamily\bfseries\small,align=center},
+  box/.style={draw=black!90,line width=.65pt,align=center,inner sep=2pt},
+  flow/.style={draw=black!90,-{Stealth[length=1.9mm]},line width=.76pt},
+  note/.style={font=\sffamily\footnotesize,align=center}]
+\definecolor{sky}{HTML}{DFEAF6}
+\definecolor{warm}{HTML}{FAE5D5}
+\definecolor{cool}{HTML}{E1EED9}
+\definecolor{pale}{HTML}{F1F3F5}
+\definecolor{navy}{HTML}{225780}
+\definecolor{rust}{HTML}{A44912}
+
+\foreach \x/\txt in {1.17/Snapshot,4.72/Exact order,8.09/Returned,10.89/{Version 2 or later?},13.65/{Recall@1}}{
+  \node[head] at (\x,1.21) {\txt};
+}
+\draw[black!50] (0,.91)--(14.92,.91);
+\node[box,fill=pale,minimum width=2.18cm,minimum height=.63cm] at (1.17,.4) {Version 1};
+\node[box,fill=sky,minimum width=2.18cm,minimum height=.63cm] at (1.17,-.71) {Version 2};
+\draw[flow] (1.17,.085)--(1.17,-.395);
+\node[note,anchor=west] at (1.31,-.15) {Delete X};
+\foreach \x/\key in {3.78/X,4.72/Y,5.66/Z}{
+ \node[box,fill=pale,minimum width=.84cm,minimum height=.57cm] at (\x,.4) {\key};
+}
+\node[box,fill=sky,minimum width=.84cm,minimum height=.57cm] at (4.72,-.71) {Y};
+\node[box,fill=sky,minimum width=.84cm,minimum height=.57cm] at (5.66,-.71) {Z};
+\draw[dashed,black!55] (3.36,-.995) rectangle (4.2,-.425);
+\draw[black!50] (3.4,-.95)--(4.16,-.47);
+\draw[flow] (6.1,.4)--(7.55,.4);
+\draw[flow] (6.1,-.71)--(6.83,-.71)|-(7.55,-.34);
+\draw[flow] (6.83,-.71)|-(7.55,-1.08);
+\foreach \y/\doc/\ok/\hit/\c/\d in {.4/X/No/1/warm/cool,-.34/Z/Yes/0/cool/warm,-1.08/Y/Yes/1/cool/cool}{
+ \node[box,minimum width=1cm,minimum height=.54cm,fill=white] at (8.09,\y) {\doc};
+ \node[box,minimum width=1.93cm,minimum height=.54cm,fill=\c] at (10.89,\y) {\ok};
+ \node[box,minimum width=1.93cm,minimum height=.54cm,fill=\d] at (13.65,\y) {\hit};
+}
+\draw[black!45] (9.24,.91)--(9.24,-1.45);
+\end{tikzpicture}
