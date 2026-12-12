@@ -1,59 +1,31 @@
-\begin{tikzpicture}[
-  font=\footnotesize,
-  stage/.style={
-    draw=black!45,
-    rounded corners=2pt,
-    align=center,
-    text width=17mm,
-    minimum height=10mm,
-    inner sep=3pt
-  },
-  ctrl/.style={
-    draw=black!30,
-    rounded corners=2pt,
-    align=center,
-    text width=18mm,
-    minimum height=8mm,
-    inner sep=2pt,
-    fill=black!2,
-    font=\scriptsize
-  },
-  arr/.style={-{Stealth[length=1.7mm]}, line width=0.65pt, draw=black!65, shorten <=1pt, shorten >=1pt},
-  feed/.style={-{Stealth[length=1.7mm]}, line width=0.65pt, densely dashed, draw=black!55, shorten <=1pt, shorten >=1pt},
-  note/.style={font=\scriptsize, text=black!62, align=center}
-]
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\small,
+  head/.style={font=\sffamily\bfseries\small,align=center},
+  box/.style={draw=black!90,line width=.65pt,align=center,inner sep=2pt},
+  flow/.style={draw=black!90,-{Stealth[length=1.9mm]},line width=.76pt},
+  note/.style={font=\sffamily\footnotesize,align=center}]
+\definecolor{sky}{HTML}{DFEAF6}
+\definecolor{warm}{HTML}{FAE5D5}
+\definecolor{cool}{HTML}{E1EED9}
+\definecolor{pale}{HTML}{F1F3F5}
+\definecolor{navy}{HTML}{225780}
+\definecolor{rust}{HTML}{A44912}
 
-\node[stage, fill=blue!6]   (s1) at (0,0) {\textbf{Admit}\\request};
-\node[stage, fill=green!6]  (s2) at (2.25,0) {\textbf{Place}\\KV pages};
-\node[stage, fill=yellow!10] (s3) at (4.5,0) {\textbf{Mutate}\\token state};
-\node[stage, fill=purple!6] (s4) at (6.9,0) {\textbf{Expose /}\\\textbf{Transfer}};
-\node[stage, fill=orange!8] (s5) at (9.3,0) {\textbf{Compact}\\fragments};
-\node[stage, fill=red!5]    (s6) at (11.7,0) {\textbf{Evict /}\\\textbf{Reclaim}};
-
-\foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5,s5/s6} {
-  \draw[arr] (\a.east) -- (\b.west);
+\foreach \x/\t in {1.72/After A finishes,5.07/When B arrives,8.96/B's admission,13.26/If A returns}{
+  \node[head] at (\x,1.39) {\t};
 }
-
-\node[ctrl] (c1) at (0,-1.15) {admission\\under SLOs};
-\node[ctrl] (c2) at (2.25,-1.15) {memory tier\\and location};
-\node[ctrl] (c3) at (4.5,-1.15) {cache growth\\and sharing};
-\node[ctrl] (c4) at (6.9,-1.15) {compatibility\\and transfer};
-\node[ctrl] (c5) at (9.3,-1.15) {recover free\\space};
-\node[ctrl] (c6) at (11.7,-1.15) {reclamation\\priority};
-
-\foreach \i in {1,2,3,4,5,6} {
-  \draw[arr] (s\i.south) -- (c\i.north);
-}
-
-\draw[feed] (c6.south) -- ++(0,-0.35) -| (c1.south);
-\node[note, text width=118mm] at (5.85,-2.25) {
-  Reclaiming KV pages frees space for new requests. A later request may have to
-  fetch or rebuild the prefix.
-};
-
-\node[note, text width=118mm] at (5.85,-2.85) {
-  Representative systems: vLLM, Sarathi-Serve, SGLang, Splitwise, Jenga,\\
-  DistServe, CacheFlow, Pensieve, Mooncake, FastServe.
-};
-
+\node[box,minimum width=3.25cm,minimum height=1.21cm,fill=pale] (start) at (1.72,.13) {A's prefix occupies\\unpinned KV pages};
+\node[box,fill=sky,minimum width=2.25cm,minimum height=.92cm] (keep) at (5.07,.72) {Retain};
+\node[box,fill=warm,minimum width=2.25cm,minimum height=.92cm] (evict) at (5.07,-.55) {Evict};
+\node[box,fill=sky,minimum width=3.93cm,minimum height=.92cm] (kb) at (8.96,.72) {B waits 10 ms\\for other pages};
+\node[box,fill=warm,minimum width=3.93cm,minimum height=.92cm] (eb) at (8.96,-.55) {B starts on\\the released pages};
+\node[box,fill=sky,minimum width=3.50cm,minimum height=.92cm] (ka) at (13.26,.72) {Local reuse\\0 ms extra};
+\node[box,fill=warm,minimum width=3.50cm,minimum height=.92cm] (ea) at (13.26,-.55) {Reload at 1 GB/s\\18 ms extra};
+\draw[flow] (start.east)--++(.27,0) |- (keep.west);
+\draw[flow] (start.east)--++(.27,0) |- (evict.west);
+\draw[flow] (keep.east)--(kb.west);
+\draw[flow] (evict.east)--(eb.west);
+\draw[flow] (kb.east)--(ka.west);
+\draw[flow] (eb.east)--(ea.west);
+\node[note] at (8.99,-1.39) {Certain saving for B};
+\node[note] at (13.26,-1.39) {Cost only on a return};
 \end{tikzpicture}

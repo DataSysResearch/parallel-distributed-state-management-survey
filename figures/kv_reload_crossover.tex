@@ -1,52 +1,60 @@
-\begin{tikzpicture}[x=1.6cm,font=\sffamily\small]
-\definecolor{reloadblue}{HTML}{285F91}
-\definecolor{recomputeorange}{HTML}{A95018}
-\definecolor{gapfill}{HTML}{FAE5D5}
-\pgfmathsetmacro{\reloadthreshold}{16/(20-2)}
-\pgfmathsetmacro{\evictthreshold}{16/(10/0.75-2)}
-
-% Both panels use decimal GB/s. Shading marks the range in which the
-% best restoration method changes before the best eviction policy does.
-\begin{scope}[y=0.105cm]
-  \node[font=\sffamily\small\bfseries] at (2.47,35) {(a) Restoring A's prefix};
-  \fill[gapfill] (\reloadthreshold,0) rectangle (\evictthreshold,30);
-  \draw[black!18] (0.58,10) -- (4.4,10) (0.58,30) -- (4.4,30);
-  \draw[black!80] (0.58,30) -- (0.58,0) -- (4.4,0);
-  \foreach \v in {0,10,20,30}
-    \draw (0.58,\v) -- ++(-0.05,0) node[left=1pt] {\v};
-  \foreach \v in {1,2,3,4}
-    \draw (\v,0) -- ++(0,-0.65) node[below=1pt] {\v};
-  \node[rotate=90] at (-0.05,15) {Extra time for A (ms)};
-  \draw[recomputeorange,densely dashed,line width=0.95pt] (0.58,20) -- (4.4,20);
-  \draw[reloadblue,line width=1.05pt] plot[domain=0.58:4.4,samples=90] (\x,{2+16/\x});
-  \draw[black!60,densely dotted] (\reloadthreshold,0) -- (\reloadthreshold,20);
-  \draw[black,fill=white] (\reloadthreshold,20) circle[radius=1.8pt];
-  \draw[black!75,-{Stealth[length=1.6mm]}] (1.58,25.7) -- (0.94,20.7);
-  \node[anchor=west] at (1.55,26.0) {0.89 GB/s};
-  \node[anchor=south east,text=recomputeorange] at (4.40,20.0) {Recompute (20 ms)};
-  \fill[reloadblue] (0.8,22) circle[radius=1.5pt] (4,6) circle[radius=1.5pt];
-  \node[anchor=south east,text=reloadblue] at (4.32,11.05) {Reload (6 ms at 4 GB/s)};
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\small,
+  head/.style={font=\sffamily\bfseries\small,align=center},
+  box/.style={draw=black!90,line width=.65pt,align=center,inner sep=2pt},
+  flow/.style={draw=black!90,-{Stealth[length=1.9mm]},line width=.76pt},
+  note/.style={font=\sffamily\footnotesize,align=center}]
+\definecolor{sky}{HTML}{DFEAF6}
+\definecolor{warm}{HTML}{FAE5D5}
+\definecolor{cool}{HTML}{E1EED9}
+\definecolor{pale}{HTML}{F1F3F5}
+\definecolor{navy}{HTML}{225780}
+\definecolor{rust}{HTML}{A44912}
+\pgfmathsetmacro{\rb}{16/(20-2)}
+\pgfmathsetmacro{\eb}{16/(10/0.75-2)}
+\begin{scope}[x=1.54cm,y=.099cm]
+\node[head] at (2.49,34.3) {(a) Restoration on a return visit};
+\fill[warm] (\rb,0) rectangle (\eb,30);
+\foreach \y in {0,10,20,30}{
+ \draw[black!18,line width=.4pt] (.58,\y)--(4.4,\y);
+ \draw (.58,\y)--++(-.05,0) node[left=1pt,note]{\y};
+}
+\draw[line width=.65pt] (.58,30)--(.58,0)--(4.4,0);
+\foreach \x in {1,2,3,4}{\draw (\x,0)--++(0,-.65) node[below=1pt,note]{\x};}
+\node[rotate=90] at (.01,15) {Restoration time (ms)};
+\draw[rust,dashed,line width=1.04pt] (.58,20)--(4.4,20);
+\draw[navy,line width=1.13pt] plot[domain=.58:4.4,samples=120] (\x,{2+16/\x});
+\draw[densely dotted] (\rb,0)--(\rb,20);
+\draw[fill=white] (\rb,20) circle[radius=1.8pt];
+\fill[navy] (.8,22) circle[radius=1.5pt] (4,6) circle[radius=1.5pt];
+\fill[navy] (1,18) circle[radius=1.8pt];
+\draw[flow] (1.52,26.1)--(.95,20.8);
+\node[anchor=west] at (1.50,26.6) {0.89 GB/s};
+\draw[navy,thin] (1,17.1)--(1,5.45)--(1.35,5.45);
+\node[anchor=west,note,text=navy] at (1.34,5.45) {18 ms at 1 GB/s};
+\node[anchor=south east,text=rust] at (4.40,20.1) {Prefill (20 ms)};
+\node[anchor=south east,text=navy] at (4.33,10.55) {Reload};
 \end{scope}
-\begin{scope}[xshift=7.9cm,yshift=1.575cm,y=0.225cm]
-  \node[font=\sffamily\small\bfseries] at (2.47,9.33) {(b) Total over both requests};
-  \fill[gapfill] (\reloadthreshold,-7) rectangle (\evictthreshold,7);
-  \draw[black!18] (0.58,-5) -- (4.4,-5) (0.58,5) -- (4.4,5);
-  \draw[black!80] (0.58,7) -- (0.58,-7) -- (4.4,-7);
-  \foreach \v in {-5,0,5}
-    \draw (0.58,\v) -- ++(-0.05,0) node[left=1pt] {\v};
-  \foreach \v in {1,2,3,4}
-    \draw (\v,-7) -- ++(0,-0.30) node[below=1pt] {\v};
-  \node[rotate=90] at (-0.07,0) {Expected TTFT change (ms)};
-  \draw[black!65,densely dashed] (0.58,0) -- (4.4,0);
-  \draw[black!60,densely dotted] (\evictthreshold,-7) -- (\evictthreshold,0);
-  \draw[reloadblue,line width=1.05pt] (0.58,5) -- (\reloadthreshold,5)
-    -- plot[domain=\reloadthreshold:4.4,samples=90] (\x,{-10+0.75*(2+16/\x)});
-  \fill[reloadblue] (0.8,5) circle[radius=1.5pt] (4,-5.5) circle[radius=1.5pt];
-  \draw[black,fill=white] (\evictthreshold,0) circle[radius=1.8pt];
-  \draw[black!75,-{Stealth[length=1.6mm]}] (1.97,2.25) -- (1.46,0.28);
-  \node[anchor=west] at (1.94,2.5) {1.41 GB/s};
-  \node[anchor=east,text=recomputeorange] at (4.4,4.05) {Retain A};
-  \node[anchor=east,text=reloadblue] at (4.4,-2.35) {Evict A};
+\begin{scope}[xshift=7.77cm,yshift=1.485cm,x=1.54cm,y=.21214286cm]
+\node[head] at (2.49,9.0) {(b) Eviction before the next visit};
+\fill[warm] (\rb,-7) rectangle (\eb,7);
+\foreach \y in {-5,0,5}{
+ \draw[black!18,line width=.4pt] (.58,\y)--(4.4,\y);
+ \draw (.58,\y)--++(-.05,0) node[left=1pt,note]{\(\y\)};
+}
+\draw[line width=.65pt] (.58,7)--(.58,-7)--(4.4,-7);
+\foreach \x in {1,2,3,4}{\draw (\x,-7)--++(0,-.30) node[below=1pt,note]{\x};}
+\node[rotate=90] at (.00,0) {Expected TTFT change (ms)};
+\draw[black!70,dashed,line width=.8pt] (.58,0)--(4.4,0);
+\draw[densely dotted] (\eb,-7)--(\eb,0);
+\draw[navy,line width=1.13pt] (.58,5)--(\rb,5) --plot[domain=\rb:4.4,samples=120] (\x,{-10+.75*(2+16/\x)});
+\fill[navy] (.8,5) circle[radius=1.5pt] (4,-5.5) circle[radius=1.5pt] (1,3.5) circle[radius=1.8pt];
+\draw[fill=white] (\eb,0) circle[radius=1.8pt];
+\draw[flow] (2.1,1.7)--(1.49,.18);
+\node[anchor=west] at (2.09,1.78) {1.41 GB/s};
+\draw[navy,thin] (1.07,3.65)--(1.54,4.18);
+\node[anchor=west,note,text=navy] at (1.54,4.14) {+3.5 ms at 1 GB/s};
+\node[anchor=east,text=rust] at (4.39,3.85) {Retain};
+\node[anchor=east,text=navy] at (4.39,-2.28) {Evict};
 \end{scope}
-\node at (4.95,-0.82) {Effective transfer bandwidth (GB/s)};
+\node at (7.19,-.84) {Effective transfer bandwidth (GB/s)};
 \end{tikzpicture}

@@ -1,36 +1,34 @@
-\begin{tikzpicture}[
-  x=1cm, y=1cm, font=\sffamily\small,
-  label/.style={align=left, anchor=west, font=\sffamily\small\bfseries},
-  stage/.style={draw=black!85, line width=0.55pt, align=left, text width=33mm,
-    minimum height=10.2mm, inner sep=3pt, anchor=west},
-  arrow/.style={-{Stealth[length=2mm]}, line width=0.7pt}
-]
-\definecolor{casegray}{HTML}{EEEEEE}
-\definecolor{caseblue}{HTML}{DFEAF6}
-\definecolor{casepeach}{HTML}{FAE5D5}
-
-\node[label] at (2.52,1.75) {State under pressure};
-\node[label] at (6.67,1.75) {Runtime decision};
-\node[label] at (10.82,1.75) {Effect on later work};
-
-\node[label] at (0,1.08) {A \enspace Stream\\\phantom{A \enspace}processing};
-\node[label] at (0,-0.10) {B \enspace LLM\\\phantom{B \enspace}serving};
-\node[label] at (0,-1.28) {C \enspace Retrieval};
-
-\node[stage, fill=casegray] (a1) at (2.52,1.08) {Account traffic\\queues at one worker};
-\node[stage, fill=caseblue] (a2) at (6.67,1.08) {Defer, or move\\independent keys};
-\node[stage, fill=casepeach] (a3) at (10.82,1.08) {The copy competes with\\updates before handoff};
-
-\node[stage, fill=casegray] (b1) at (2.52,-0.10) {Request B needs\\more KV pages};
-\node[stage, fill=caseblue] (b2) at (6.67,-0.10) {Keep session A's prefix\\or evict it to admit B};
-\node[stage, fill=casepeach] (b3) at (10.82,-0.10) {B can start earlier,\\but A may need prefill};
-
-\node[stage, fill=casegray] (c1) at (2.52,-1.28) {Queries arrive during\\a burst of deletions};
-\node[stage, fill=caseblue] (c2) at (6.67,-1.28) {Schedule repair and\\publish the new version};
-\node[stage, fill=casepeach] (c3) at (10.82,-1.28) {Queries may wait for\\a sufficiently fresh copy};
-
-\foreach \row in {a,b,c} {
-  \draw[arrow] (\row1.east) -- (\row2.west);
-  \draw[arrow] (\row2.east) -- (\row3.west);
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\small,
+  head/.style={font=\sffamily\bfseries\small,align=center},
+  box/.style={draw=black!90,line width=.65pt,align=center,inner sep=2pt},
+  flow/.style={draw=black!90,-{Stealth[length=1.9mm]},line width=.76pt},
+  note/.style={font=\sffamily\footnotesize,align=center}]
+\definecolor{sky}{HTML}{DFEAF6}
+\definecolor{warm}{HTML}{FAE5D5}
+\definecolor{cool}{HTML}{E1EED9}
+\definecolor{pale}{HTML}{F1F3F5}
+\definecolor{navy}{HTML}{225780}
+\definecolor{rust}{HTML}{A44912}
+\foreach \x/\label in {4.24/Initial state,8.53/Runtime decision,12.9/Effect on service}{
+  \node[head] at (\x,1.06) {\label};
+}
+\foreach \y/\tag/\name in {0.26/A/Streaming,-.93/B/Serving,-2.12/C/Retrieval}{
+  \node[fill=black!88,text=white,minimum size=.43cm,inner sep=1pt,head] at (.22,\y) {\tag};
+  \node[font=\sffamily\bfseries\small,anchor=west] at (.48,\y) {\name};
+}
+\tikzset{state/.style={box,fill=pale,minimum width=3.7cm, minimum height=.99cm},
+ choice/.style={state,fill=sky},effect/.style={state,fill=warm,minimum width=3.91cm}}
+\node[state] (a1) at (4.24,.26) {Updates queue at\\one worker};
+\node[choice] (a2) at (8.53,.26) {Timing and size\\of the shard transfer};
+\node[effect] (a3) at (12.9,.26) {Copying may slow updates\\until the handoff};
+\node[state] (b1) at (4.24,-.93) {An idle prefix holds\\pages a request needs};
+\node[choice] (b2) at (8.53,-.93) {Retention or eviction\\of the prefix};
+\node[effect] (b3) at (12.9,-.93) {An earlier start can mean\\a later reload or prefill};
+\node[state] (c1) at (4.24,-2.12) {Queries overlap\\a deletion};
+\node[choice] (c2) at (8.53,-2.12) {Timing of publication\\and index repair};
+\node[effect] (c3) at (12.9,-2.12) {A query may wait for\\an eligible replica};
+\foreach \r in {a,b,c}{
+  \draw[flow] (\r1.east) -- (\r2.west);
+  \draw[flow] (\r2.east) -- (\r3.west);
 }
 \end{tikzpicture}

@@ -1,6 +1,6 @@
 # Beyond Storage: State as a Runtime Control Problem in Parallel and Distributed Systems
 
-This repository contains the ACM Computing Surveys manuscript "Beyond Storage: State as a Runtime Control Problem in Parallel and Distributed Systems" and its separate supplement. The revision builds to 19 pages for the manuscript and 20 for the supplement using the vendored ACM template. The revision history and links to the reviewer-response work are recorded in [the integration notes](docs/csur-revision-integration.md).
+This repository contains the ACM Computing Surveys manuscript "Beyond Storage: State as a Runtime Control Problem in Parallel and Distributed Systems" and its separate supplement. The revision builds to 19 pages for the manuscript and 13 for the supplement using the vendored ACM template. The revision history and links to the reviewer-response work are recorded in [the integration notes](docs/csur-revision-integration.md).
 
 For collaboration and agent-specific writing rules, see `AGENTS.md`.
 
@@ -9,7 +9,7 @@ For collaboration and agent-specific writing rules, see `AGENTS.md`.
 - `main.tex`: main CSUR manuscript.
 - `supplement.tex`: appendix-style supplement with its own cited references.
 - `refs.bib`: BibTeX database for the current draft.
-- `figures/`: TikZ figure sources for the propagation view and integrated runtime loop.
+- `figures/`: TikZ sources for the manuscript and supplement. The corresponding vector PDFs are in `figures/pdf/`.
 - `third_party/acmart-src/`: vendored ACM template files (`acmart` v2.19).
 
 ## Build

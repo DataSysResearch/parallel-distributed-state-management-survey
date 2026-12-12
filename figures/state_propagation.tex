@@ -1,53 +1,45 @@
-\begin{tikzpicture}[
-  font=\footnotesize,
-  stage/.style={
-    draw=black!55,
-    rounded corners=2pt,
-    very thick,
-    align=center,
-    text width=31mm,
-    minimum height=13mm,
-    inner sep=4pt
-  },
-  seam/.style={
-    font=\scriptsize,
-    align=center,
-    text=black!68,
-    text width=25mm
-  },
-  debt/.style={
-    draw=black!45,
-    rounded corners=2pt,
-    fill=black!2,
-    align=left,
-    text width=106mm,
-    inner sep=4pt,
-    font=\scriptsize
-  },
-  arr/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, draw=black!70, shorten <=2pt, shorten >=2pt},
-  feed/.style={-{Stealth[length=2.1mm]}, line width=0.7pt, densely dashed, draw=black!55, shorten <=2pt, shorten >=2pt}
-]
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\small,
+  head/.style={font=\sffamily\bfseries\small,align=center},
+  box/.style={draw=black!90,line width=.65pt,align=center,inner sep=2pt},
+  flow/.style={draw=black!90,-{Stealth[length=1.9mm]},line width=.76pt},
+  note/.style={font=\sffamily\footnotesize,align=center}]
+\definecolor{sky}{HTML}{DFEAF6}
+\definecolor{warm}{HTML}{FAE5D5}
+\definecolor{cool}{HTML}{E1EED9}
+\definecolor{pale}{HTML}{F1F3F5}
+\definecolor{navy}{HTML}{225780}
+\definecolor{rust}{HTML}{A44912}
 
-\node[stage, fill=blue!7] (access) at (0,0)
-  {\textbf{Access \& Scheduling}\\contention, locality,\\ownership};
-\node[stage, fill=green!7] (exec) at (4.55,0)
-  {\textbf{State-Aware Execution}\\placement,\\representation, quality};
-\node[stage, fill=purple!7] (evo) at (9.1,0)
-  {\textbf{Evolution \& Reuse}\\refresh, retention, replay};
-
-\draw[arr] (access.east) -- (exec.west);
-\draw[arr] (exec.east) -- (evo.west);
-
-\node[seam] at (2.28,0.98) {access cost\\limits placement};
-\node[seam] at (6.83,0.98) {execution choices\\change later state};
-
-\draw[feed] (evo.north) -- ++(0,0.75) -| (access.north);
-\node[font=\scriptsize, align=center, text=black!65] at (4.55,1.55)
-  {reuse, freshness, and recovery affect later access};
-
-\node[debt] at (4.55,-1.35) {
-  Placement determines which resources an access uses. Execution and updates change
-  which state is available when later requests arrive.
-};
-
+\foreach \x/\title/\bg in {0/Access and scheduling/sky,5.25/State-aware execution/pale,10.5/Evolution and reuse/warm}{
+  \draw[line width=.65pt,fill=\bg] (\x,0) rectangle ++(4.55,2.68);
+  \node[head] at (\x+2.275,2.25) {\title};
+}
+\foreach \y/\who/\n in {1.48/Local hit/4,0.85/Miss/1}{
+  \node[anchor=west] at (.15,\y) {\who};
+  \foreach \k in {1,2,3,4}{
+    \draw[fill=white,line width=.45pt] ({1.55+.51*\k},\y-.15) rectangle ++(.45,.3);
+    \ifnum\k>\n\else
+      \fill[navy] ({1.55+.51*\k},\y-.15) rectangle ++(.45,.3);
+    \fi
+  }
+}
+\node[note] at (2.28,.31) {Requests ahead at each worker};
+\foreach \y/\len/\typ/\work/\col/\delay in {1.48/2.40/1.20/10/cool/20,.85/.60/1.68/14/warm/5}{
+  \draw[line width=.5pt,fill=white] (5.6,\y-.226) rectangle ++(\len,.452);
+  \node[note] at ({5.6+\len/2},\y) {\delay};
+  \draw[line width=.5pt,fill=\col] ({5.6+\len},\y-.226) rectangle ++(\typ,.452);
+  \node[note] at ({5.6+\len+\typ/2},\y) {\work};
+}
+\node[note] at (7.52,.31) {Queueing + first-token work (ms)};
+\node[anchor=west] at (10.72,1.48) {Retained};
+\node[anchor=west] at (10.72,.85) {Evicted};
+\foreach \k in {0,...,4}{
+ \draw[fill=navy,draw=black!90,line width=.4pt] ({12.50+.44*\k},1.31) rectangle ++(.39,.34);
+ \draw[fill=white,draw=black!70,densely dashed,line width=.45pt] ({12.50+.44*\k},.68) rectangle ++(.39,.34);
+}
+\node[note] at (12.775,.31) {KV pages after completion};
+\draw[flow] (4.55,1.37) -- (5.25,1.37);
+\draw[flow] (9.80,1.37) -- (10.50,1.37);
+\draw[flow,dashed] (12.775,0) -- ++(0,-.43) -| (2.275,0);
+\node[fill=white,inner sep=2pt] at (7.525,-.43) {Retained pages affect routing on the next visit};
 \end{tikzpicture}

@@ -1,76 +1,39 @@
-\begin{tikzpicture}[
-  font=\footnotesize,
-  box/.style={
-    draw=black!38,
-    rounded corners=2pt,
-    align=center,
-    text centered,
-    minimum height=10mm,
-    inner sep=3pt,
-    text width=28mm,
-    fill=white
-  },
-  dim/.style={box, text width=27mm, fill=blue!6},
-  outbox/.style={box, text width=27mm, fill=green!5},
-  group/.style={draw=black!25, rounded corners=2pt, inner sep=7pt},
-  head/.style={font=\scriptsize\bfseries, align=center, text=black!70},
-  arr/.style={-{Stealth[length=1.8mm]}, line width=0.65pt, draw=black!58, shorten <=2pt, shorten >=2pt},
-  link/.style={line width=0.65pt, draw=black!58},
-  conn/.style={-{Stealth[length=1.8mm]}, line width=0.65pt, draw=black!58, shorten >=2pt},
-  feed/.style={line width=0.65pt, draw=black!50, dash pattern=on 4pt off 4pt, line cap=rect},
-  feedarr/.style={-{Stealth[length=1.8mm]}, line width=0.65pt, draw=black!50, dash pattern=on 4pt off 4pt, line cap=rect, shorten <=2pt, shorten >=2pt}
-]
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\small,
+  head/.style={font=\sffamily\bfseries\small,align=center},
+  box/.style={draw=black!90,line width=.65pt,align=center,inner sep=2pt},
+  flow/.style={draw=black!90,-{Stealth[length=1.9mm]},line width=.76pt},
+  note/.style={font=\sffamily\footnotesize,align=center}]
+\definecolor{sky}{HTML}{DFEAF6}
+\definecolor{warm}{HTML}{FAE5D5}
+\definecolor{cool}{HTML}{E1EED9}
+\definecolor{pale}{HTML}{F1F3F5}
+\definecolor{navy}{HTML}{225780}
+\definecolor{rust}{HTML}{A44912}
 
-\node[head] at (0,3.35) {System domains};
-\node[box, fill=blue!4] (d1) at (0,2.20) {Streaming and\\transactional};
-\node[box, fill=green!4] (d2) at (0,0.85) {Hardware-conscious\\execution};
-\node[box, fill=yellow!8] (d3) at (0,-0.50) {LLM serving and\\inference};
-\node[box, fill=purple!4] (d4) at (0,-1.85) {Retrieval and\\agentic memory};
-\node[group, fit=(d1)(d2)(d3)(d4)] {};
-
-\node[head] at (5.0,3.35) {Core dimensions};
-\node[dim] (c1) at (5.0,1.75) {Access and\\scheduling};
-\node[dim] (c2) at (5.0,0.20) {Execution\\optimization};
-\node[dim] (c3) at (5.0,-1.35) {Evolution and\\reuse};
-\node[group, fit=(c1)(c2)(c3)] {};
-
-\node[head] at (9.8,3.35) {Survey outputs};
-\node[outbox] (o1) at (9.8,1.75) {Comparative\\synthesis};
-\node[outbox] (o2) at (9.8,0.20) {Runtime\\blueprint};
-\node[outbox] (o3) at (9.8,-1.35) {Research\\agenda};
-\node[group, fit=(o1)(o2)(o3)] {};
-
-\coordinate (elbowRef) at ($(d1.east)!0.5!(c1.west)$);
-\coordinate (j1) at ($(elbowRef |- c1.west)$);
-\coordinate (j2) at ($(elbowRef |- c2.west)$);
-\coordinate (j3) at ($(elbowRef |- c3.west)$);
-\coordinate (feedX) at ($(j1)!0.68!(c1.west)$);
-\coordinate (m1a) at ($(j1 |- d1.east)$);
-\coordinate (m1b) at ($(j1 |- d2.east)$);
-\coordinate (m2) at ($(j2 |- d3.east)$);
-\coordinate (m3) at ($(j3 |- d4.east)$);
-\coordinate (feedBottom) at ([yshift=-0.45cm]feedX |- j1);
-\coordinate (feedTurn) at (feedX |- j1);
-
-\draw[feed] (c3.south) -- ++(0,-0.45) -| (feedBottom);
-\draw[feed] (feedBottom) -- (feedTurn);
-\draw[feedarr] (feedTurn) -- (c1.west);
-
-\draw[conn] (d1.east) -- (m1a) -- (j1) -- (c1.west);
-\draw[link] (d2.east) -- (m1b) -- (j1);
-
-\draw[conn] (d3.east) -- (m2) -- (j2) -- (c2.west);
-
-\draw[conn] (d4.east) -- (m3) -- (j3) -- (c3.west);
-
-\draw[arr] (c1.south) -- (c2.north);
-\draw[arr] (c2.south) -- (c3.north);
-
-\draw[arr] (c1.east) -- (o1.west);
-\draw[arr] (c2.east) -- (o2.west);
-\draw[arr] (c3.east) -- (o3.west);
-
-\node[font=\scriptsize, text=black!58, align=center] at (5.0,-2.55)
-  {access, execution, and evolution form one feedback loop};
-
+\foreach \x/\t/\col in {4.93/Access and scheduling/sky,9.02/Execution/pale,13.07/Evolution and reuse/warm}{
+  \draw[fill=\col,line width=.62pt] (\x-1.94,.48) rectangle ++(3.88,.65);
+  \node[head] at (\x,.805) {\t};
+}
+\foreach \y/\t in {0/Stream shard,-.89/Query window,-1.78/KV prefix,-2.67/Search index,-3.56/Replay buffer}{
+  \node[anchor=west,head] at (0,\y) {\t};
+  \draw[black!45,line width=.42pt] (0,\y-.445)--(15.01,\y-.445);
+}
+\draw[black!70,thin] (0,.445)--(15.01,.445);
+\foreach \x in {2.88,6.97,11.05}{\draw[black!40,line width=.42pt] (\x,.445)--(\x,-4.005);}
+\node[align=center] at (4.93,0) {Owner of\\each key};
+\node[align=center] at (9.02,0) {Copy bandwidth\\and write pause};
+\node[align=center] at (13.07,0) {New epoch and\\replay position};
+\node[align=center] at (4.93,-.89) {Assignment to\\CPU or GPU};
+\node[align=center] at (9.02,-.89) {Full scan or\\sampled estimate};
+\node[align=center] at (13.07,-.89) {Window contents\\after late arrivals};
+\node[align=center] at (4.93,-1.78) {Worker queue\\and prefix match};
+\node[align=center] at (9.02,-1.78) {Local access, reload,\\or prefill};
+\node[align=center] at (13.07,-1.78) {Pages available on\\a return visit};
+\node[align=center] at (4.93,-2.67) {Eligible replica};
+\node[align=center] at (9.02,-2.67) {Search during\\index repair};
+\node[align=center] at (13.07,-2.67) {Visibility of\\deletions};
+\node[align=center] at (4.93,-3.56) {Selection for\\the next update};
+\node[align=center] at (9.02,-3.56) {Replay from examples\\or stored features};
+\node[align=center] at (13.07,-3.56) {Class coverage after\\a budget reduction};
+\node[head,anchor=west] at (0,.805) {State object};
 \end{tikzpicture}

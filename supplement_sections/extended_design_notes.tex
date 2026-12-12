@@ -31,13 +31,13 @@ An embedded allocator can protect pages local to one worker. On the shared link,
 
 \subsection{Failure Modes}
 
-A shorter read path can leave more pending updates if it postpones maintenance. At handoff, an ambiguous ownership record can direct replay to the wrong worker. Figure~\ref{fig:supp-antipattern-map} relates these failures to the information available to each controller.
+A recent measurement can still overstate the bandwidth left after a concurrent grant. A timestamp captures the age of the sample, while a reservation records the intervening claim. Figure~\ref{fig:supp-antipattern-map} shows how similar gaps arise when a controller observes a published index version or a copied shard before the associated work is complete.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.96\textwidth]{figures/pdf/antipattern_contract_map.pdf}
-\caption{Recurring control failures, the missing boundaries, and the corresponding runtime requirements.}
-\Description{Rows connect failures such as ambiguous ownership or competing reservations to the missing check and the interface that can enforce it.}
+\caption{Information used to control a state transition. A timestamp limits reliance on stale measurements, a reservation accounts for concurrent work, and a committed epoch identifies the writer after recovery.}
+\Description{Five rows connect stale samples, conflicting copies, backpressure, deferred repairs, and interrupted handoffs to the controller's records and actions.}
 \label{fig:supp-antipattern-map}
 \end{figure*}
 

@@ -1,57 +1,38 @@
-\begin{tikzpicture}[
-  font=\footnotesize,
-  layer/.style={
-    draw=black!40,
-    rounded corners=2pt,
-    fill=black!1,
-    minimum width=118mm,
-    minimum height=12mm,
-    inner sep=4pt
-  },
-  focus/.style={
-    draw=black!45,
-    rounded corners=2pt,
-    align=center,
-    text width=35mm,
-    minimum height=9mm,
-    inner sep=3pt
-  },
-  systems/.style={
-    draw=black!30,
-    rounded corners=2pt,
-    align=center,
-    text width=48mm,
-    minimum height=9mm,
-    inner sep=3pt,
-    fill=white
-  },
-  lab/.style={font=\footnotesize\bfseries, align=right, text width=31mm},
-  arr/.style={-{Stealth[length=1.9mm]}, line width=0.65pt, draw=black!60, shorten <=2pt, shorten >=2pt},
-  feed/.style={-{Stealth[length=1.9mm]}, line width=0.65pt, densely dashed, draw=black!55, shorten <=2pt, shorten >=2pt}
-]
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\small,
+  head/.style={font=\sffamily\bfseries\small,align=center},
+  box/.style={draw=black!90,line width=.65pt,align=center,inner sep=2pt},
+  flow/.style={draw=black!90,-{Stealth[length=1.9mm]},line width=.76pt},
+  note/.style={font=\sffamily\footnotesize,align=center}]
+\definecolor{sky}{HTML}{DFEAF6}
+\definecolor{warm}{HTML}{FAE5D5}
+\definecolor{cool}{HTML}{E1EED9}
+\definecolor{pale}{HTML}{F1F3F5}
+\definecolor{navy}{HTML}{225780}
+\definecolor{rust}{HTML}{A44912}
 
-\node[layer] (l1) at (4.4,2.3) {};
-\node[layer] (l2) at (4.4,0.7) {};
-\node[layer] (l3) at (4.4,-0.9) {};
-
-\node[lab] at (-3.40,2.3) {Observability};
-\node[focus, fill=blue!6] (f1) at (1.65,2.3) {queue exposure\\conflict density\\progress frontiers};
-\node[systems] (s1) at (6.5,2.3) {Aurora, MillWheel, Naiad, Trill, Differential Dataflow};
-
-\node[lab] at (-3.40,0.7) {Cost and scheduling};
-\node[focus, fill=green!6] (f2) at (1.65,0.7) {topology, skew\\NUMA, ordering\\admission, migration};
-\node[systems] (s2) at (6.5,0.7) {BriskStream, MorphStream, Megaphone, SOLA, ExeGPT};
-
-\node[lab] at (-3.40,-0.9) {Recovery and elasticity};
-\node[focus, fill=purple!6] (f3) at (1.65,-0.9) {checkpoint alignment\\ownership transfer\\replay boundary};
-\node[systems] (s3) at (6.5,-0.9) {Spacker, Flink, SONIC, ORION, fast recovery};
-
-\foreach \i in {1,2,3} {
-  \draw[arr] (f\i.east) -- (s\i.west);
+\foreach \x/\t in {4.35/Copy,8.39/Write fence,12.65/After commit}{
+ \node[head] at (\x,1.13) {\t};
 }
-
-\draw[arr] (f1.south) -- (f2.north);
-\draw[arr] (f2.south) -- (f3.north);
-\draw[feed] (s3.south) -- ++(0,-0.38) -| ([xshift=-3.2mm]f1.west) -- (f1.west);
-
+\foreach \y/\label in {0.35/Old owner,-.65/In transit,-1.65/New owner}{
+ \node[head,anchor=west] at (0,\y) {\label};
+ \draw[black!30,thin] (2.24,\y)--(14.85,\y);
+}
+\fill[sky] (2.30,.03) rectangle (6.32,.67);
+\draw[line width=.62pt] (2.30,.03) rectangle (6.32,.67);
+\node at (4.31,.35) {Updates continue};
+\node[box,fill=warm,minimum width=3.78cm,minimum height=.64cm] (fence) at (8.38,.35) {Last applied record \(k\)};
+\node[box,fill=pale,minimum width=3.88cm,minimum height=.64cm] at (12.68,.35) {Old epoch closed};
+\node[box,fill=sky,minimum width=3.25cm,minimum height=.64cm] (bulk) at (4.35,-.65) {Snapshot and updates};
+\node[box,fill=warm,minimum width=3.27cm,minimum height=.64cm] (hold) at (8.38,-.65) {Records after \(k\) wait};
+\node[box,fill=pale,minimum width=3.50cm,minimum height=.64cm] (ready) at (4.35,-1.65) {Replica catches up};
+\node[box,fill=warm,minimum width=3.39cm,minimum height=.64cm] (pos) at (8.38,-1.65) {State through \(k\)};
+\node[box,fill=sky,minimum width=3.88cm,minimum height=.64cm] (take) at (12.68,-1.65) {Writes resume at \(k+1\)};
+\draw[flow] (4.35,.03)--(bulk.north);
+\draw[flow] (bulk.south)--(ready.north);
+\draw[flow] (ready.east)--(pos.west);
+\draw[flow] (pos.east)--(take.west);
+\draw[flow] (hold.east)-|(take.north);
+\node[note,anchor=west] at (10.90,-.41) {Buffered input};
+\draw[dashed,line width=.69pt] (10.50,1.40)--(10.50,-.55) (10.50,-.76)--(10.50,-1.55) (10.50,-1.75)--(10.50,-2.13);
+\node[head,anchor=north] at (10.50,-2.13) {Ownership commit};
 \end{tikzpicture}
