@@ -23,11 +23,11 @@ Recovery & Which invariants survive migration, replay, rebuild, or restore? & Ow
 
 \subsection{Contract Principles}
 
-A decision record ties an observation and its timestamp to a particular object and authorization. Once the action runs, the record includes its result and any pending work. A later controller can distinguish measured load from capacity already reserved by another action.
+Suppose a worker measures 40~MB/s of spare link bandwidth. Two controllers each request 30~MB/s before the next measurement. Recording the first grant against the shared budget leaves 10~MB/s available for the second request, even though both controllers received the same observation.
 
 \subsection{Architecture Axes}
 
-The unit of change follows the operation's correctness requirements. Local scheduling can remain embedded in a worker, while operations along a shared path need authorization from a controller that can reserve all the affected resources.
+An embedded allocator can protect pages local to one worker. Reserving the link in the preceding example requires all senders to consult the same budget or to hold disjoint shares of it. An observation timestamp alone cannot prevent two conflicting grants.
 
 \subsection{Anti-Pattern Repairs}
 
@@ -43,7 +43,7 @@ Figure~\ref{fig:supp-antipattern-map} relates recurring failures to missing cont
 
 \subsection{Migration Admission and Recovery}
 
-Workers and the link scheduler coordinate reservations, and recovery preserves the committed authority and replay position. Table~\ref{tab:supp-policy-skeleton} traces the decisions from observation through restart.
+Table~\ref{tab:supp-policy-skeleton} orders the checks for one candidate batch. The prior peak in step~4 includes only observations from the current disturbance, up to the decision. A new batch needs a fresh check because the queue and the outstanding reservations may both have changed.
 
 \begin{table*}[t]
 \small
@@ -53,12 +53,12 @@ Workers and the link scheduler coordinate reservations, and recovery preserves t
 \toprule
 Step & Runtime decision \\
 \midrule
-1 & The runtime records the age of its demand, contention, and progress observations. \\
-2 & The controller identifies the state contributing to the hotspot and the smallest group of keys that can move independently. \\
-3 & The controller defers a candidate if any required demand bound is missing, backpressure reaches the stop threshold, or the copy exceeds available capacity after reservations. \\
-4 & Check the write-pause limit and expected net waiting saved. If the contract also caps peak backlog relative to fixed placement, verify that comparison for the protected traffic before fencing. \\
-5 & Reservations precede fencing. Rising foreground pressure stops new batches. The runtime keeps resources and progress records for safe abort before commit or recovery at the new epoch after commit. \\
-6 & Copies resume at a low rate after queues begin to drain and backpressure stays below the restart threshold for the recovery interval. The next batch requires a valid reservation. \\
+1 & Record the observation time, the current backlog, and the peak since burst onset for each protected class. \\
+2 & Identify the keys contributing to the hotspot. Select a group that can move without violating update order. \\
+3 & Check residual capacity at both workers and on the link. Defer if bounds are missing, observations are stale, or backpressure reaches the stop threshold. \\
+4 & Check the write pause and expected waiting savings. For peak protection, compare current backlog plus the burst allowance and arrivals during the bounded delay with the prior peak. Defer if protection cannot be established. \\
+5 & Reserve before fencing. Stop new batches as pressure rises. Preserve resources to abort safely before commit or to recover at the committed epoch afterward. \\
+6 & Resume at a low rate only after sustained recovery below the restart threshold. Recheck bounds and reservations for each batch. \\
 \bottomrule
 \end{tabular}
 \end{table*}

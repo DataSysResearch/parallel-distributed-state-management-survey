@@ -1,6 +1,6 @@
 \section{Case Studies in Serving, Migration, and Retrieval}
 
-The proposed comparisons in Table~\ref{tab:case-walkthroughs} hold the arrivals and initial state fixed. For serving, this means waiting for the evicted session to return. For a shard or an index, it means observing the first updates after restart or the queries issued while a deletion takes effect.
+Each comparison in Table~\ref{tab:case-walkthroughs} starts from the same state and replays the same arrivals under the alternative policies. The observation window includes sessions that never return, records delayed by a handoff, and queries that wait for a deletion to become visible.
 
 \begin{table}[H]
 \small
@@ -13,14 +13,14 @@ The proposed comparisons in Table~\ref{tab:case-walkthroughs} hold the arrivals 
 Case & Event sequence and comparison & Observable consequences \\
 \midrule
 Serving &
-The allocator retains A's unpinned KV prefix and B waits for pages, or reclaims it so B can start. A returns with the same input, model, and adapter~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}. &
-Pages freed, B's first-token latency, and A's first-token latency through reload or recomputation. \\
+Retain A's unpinned KV prefix and let B wait, or evict it to admit B. Replay the same session arrivals with matching model, adapter, and prefix context~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}. &
+Pages freed, B's time to first token, return frequency, and A's reload or prefill cost on a return. Count episodes with no return when estimating the net effect. \\
 Shard handoff &
 Independently assignable keys move to a new owner. In separate runs, a worker fails after copying, just before or just after the ownership commit~\cite{carbone2015flink,nasir2019megaphone,mao2025spacker}. &
-Authoritative epoch and replay position, duplicate or missed updates, write pause, peak and end-of-burst backlog for the same keys across both owners, and recovery time. \\
+Committed epoch, replay position, duplicate or missed updates, write pause, peak and terminal backlog across owners, queue area, and time to recover. \\
 Index update &
 A document is deleted while queries arrive. Alternative repair schedules face the same update trace and minimum version requirement~\cite{singh2021freshdiskann,xu2023spfresh,wang2026candor}. &
-Visibility lag, recall, latency, and queries that wait or are redirected because the local replica serves an older version. \\
+Version served, violations of the minimum version, recall against exact neighbors on that version, and delay from waiting or redirection. \\
 \bottomrule
 \end{tabular}
 \end{table}

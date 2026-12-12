@@ -125,7 +125,7 @@
 \email{hjin@hust.edu.cn}
 
 \begin{abstract}
-Moving a hot shard can shorten its queue after handoff even as the copy delays updates already waiting at the source. Evicting a cached prefix can likewise admit one request sooner and force a returning session to repeat work. We survey how such effects arise in stream processing, analytics, large language model serving, retrieval, and continual learning. For each mechanism, we ask who may access the state, which resources execution consumes, and what work remains for the next user. Across domains, the consequences depend on who may use or modify the state, which resources the action shares with foreground work, and what later operations can recover. A runtime that moves or reclaims state therefore needs to track authority, reserve shared capacity, and account for the cost of restoring what it removes. In a worked migration example, the copy reduces the backlog at burst end but raises its peak at handoff. We give conditions for bounding that peak and propose tests that follow foreground work through recovery.
+A stream processor that moves a hot shard may finish a burst with fewer records waiting yet face a longer queue during the move. Similar discrepancies arise when an inference server evicts a cached prefix or a search service postpones index maintenance. We survey state management in stream processing, analytics, large language model (LLM) serving, retrieval, and continual learning. We trace how decisions about access, execution, and reuse shift work between concurrent operations and across time. Three conditions determine whether a mechanism transfers across systems. The next operation must be authorized to use the state, foreground work must retain enough capacity, and any loss of state must be acceptable or reversible at a tolerable cost. Two worked examples show how these conditions affect runtime decisions. Reloading a prefix can beat recomputation even when eviction increases expected latency. For shard migration we derive a sufficient condition, checkable before copying, for avoiding an increase in peak backlog for a protected traffic class.
 \end{abstract}
 
 \ccsdesc[500]{Computer systems organization~Distributed architectures}
@@ -138,13 +138,13 @@ Moving a hot shard can shorten its queue after handoff even as the copy delays u
 
 \section{Introduction}
 
-A stream processor can relieve a busy worker by moving keys to another machine. The move saves work at the source after handoff, but the copy can further slow the events already queued there. An inference worker faces a similar decision when it reclaims a completed session's cached prefix to admit a waiting request. The waiting request starts sooner. If the original session returns, its worker may have to repeat prefill. In both settings, a shorter queue at admission or after handoff can conceal waiting elsewhere in the service.
+A fraud detector routes all transactions for an account to the worker that holds its history. During a burst, moving some accounts to an idle worker seems an obvious way to shorten the queue. Yet the busy worker must first serialize and send those histories while new transactions continue to arrive. The queue can peak during the copy and shrink before the next measurement.
 
-Whether a state decision helps the service depends on what the next operation needs from that state. Streaming systems expose progress and update authority~\cite{akidau2013millwheel,murray2013naiad,zaharia2013dstreams,akidau2015dataflow}. Moving a shard must preserve the boundary between updates already applied and those still to be processed. In serving and retrieval, some state can be shared across readers or reconstructed after eviction~\cite{kwon2023pagedattention,zheng2023sglang,zhang2026flowrag}. A cached prefix can be rebuilt from the same inputs and compatible model state, although a later request then bears the cost. These different obligations determine when a mechanism can carry over from one system to another.
+The same tension arises when a service frees memory. An inference server can admit a request sooner by discarding a previous session's cached prefix. The next visit may then require a new prefill, the computation that processes the prompt before decoding begins~\cite{kwon2023pagedattention,zheng2023sglang}. In a retrieval service, a query can miss a newly added document until the relevant version becomes searchable~\cite{singh2021freshdiskann,wang2026candor}. A stream processor faces a stricter obligation. Every update to a migrating account must reach the right owner in the right order~\cite{akidau2013millwheel,murray2013naiad,zaharia2013dstreams,akidau2015dataflow}.
 
-Figure~\ref{fig:propagation} shows how three kinds of decisions interact. \emph{Access and scheduling} determines who can use the object and where work waits. \emph{State-aware execution} accounts for the resources consumed by placement, representation, and movement. \emph{Evolution and reuse} determines what survives and can be used again. An eviction, for example, changes admission immediately and determines how much work a returning request must perform.
+We follow each state object through the operations that depend on it (Figure~\ref{fig:propagation}). \emph{Access and scheduling} concerns which worker can serve an operation and where it waits. \emph{State-aware execution} covers the work of representing, processing, and moving the object. \emph{Evolution and reuse} concerns what a later operation can still recover. These dimensions interact whenever the runtime changes placement or frees memory to admit work.
 
-Section~\ref{sec:foundations} defines the questions we ask of each study. Section~\ref{sec:core-dimensions} traces how a decision shifts work within a runtime. Section~\ref{sec:comparative-synthesis} asks which of those observations carry over when another system has different rules for ownership, sharing, or recovery. We use reactive migration to develop the resulting design requirements in Section~\ref{sec:design-implications}. Section~\ref{sec:evaluation-outlook} compares policies under the same disturbance and follows their queues into recovery.
+Section~\ref{sec:foundations} sets out the comparison questions. We use them to trace costs within a runtime (Section~\ref{sec:core-dimensions}) and to identify the assumptions needed to transfer a result across systems (Section~\ref{sec:comparative-synthesis}). Section~\ref{sec:design-implications} applies these checks to reactive migration. Section~\ref{sec:evaluation-outlook} proposes tests that follow the affected requests through recovery and reuse.
 
 \begin{figure*}[t]
 \centering
@@ -161,7 +161,7 @@ We include studies that name a persistent state object, expose a runtime decisio
 
 \subsection{Literature Selection and Evidence}
 
-We use citation trails to trace mechanisms from their origin to later implementations and evaluations, preferring published versions where available. This mechanism-based selection supports comparisons across domains. It does not estimate how common a design is in the literature or in production. Comparisons retain the workload, baseline, and measurement interval of the cited evaluation. For example, a shorter write pause measures disruption at handoff. Establishing how quickly foreground service recovers also requires observing the queue after writes resume.
+We followed citation trails from early mechanisms to later implementations and evaluations, preferring published versions when available. We compare decisions within a mechanism family under the workloads and baselines reported by each study. For example, a measured write pause tells us how long updates were fenced. Establishing when the queue recovered requires observations after writes resumed. We identify such missing observations separately from reported findings. The selection supports comparisons of mechanisms but gives no estimate of their prevalence.
 
 \subsection{Positioning Relative to Existing Surveys}
 
@@ -169,7 +169,7 @@ Prior surveys organize much of this literature around stream processing, transac
 
 \subsection{Historical Context}
 
-Early dataflow systems tracked when records could still affect an operator's output. Modern serving and retrieval systems also track which cached blocks or index versions a request can use. Appendix~A of the supplement traces these distinct uses of progress and availability.
+Progress tracking in dataflow and version tracking in retrieval both constrain when a result can be released. Their guarantees differ. Events may arrive behind an estimated watermark, whereas a minimum-version requirement can rule out a replica altogether. Appendix~A of the supplement traces the origins of these mechanisms.
 
 \subsection{System Model: Where State Lives in a Runtime}
 
@@ -231,7 +231,7 @@ An object may have a logical identity, a physical representation, and metadata t
 
 \subsubsection{Shared Reads and Update Authority}
 
-Two requests can read the same cached prefix. If a worker reclaims its last copy to admit one request, the next request may have to rebuild it. For a stream shard, many records can update the same key. The runtime must establish which worker may apply each update.
+A read-only prefix can serve several requests concurrently. Reclaiming its pages requires waiting for active readers or preserving their access through another copy. For a mutable shard, a separate question arises at handoff. Which worker may apply the next update, and how does it know which updates have already taken effect?
 \subsubsection{How State Decisions Affect Subsequent Work}
 
 A request that needs remote state consumes bandwidth when it fetches the object, potentially delaying other requests on the same path. If the destination retains a valid copy, later requests can avoid the transfer. Figure~\ref{fig:propagation} captures this feedback between placement, execution, and reuse. Operator placement, approximate execution, and online retention expose similar dependencies~\cite{zhang2019briskstream,zeng2024pecj,zhou2025ferret}.
@@ -239,7 +239,7 @@ A request that needs remote state consumes bandwidth when it fetches the object,
 Suppose a worker serves requests in arrival order, one at a time. A new request arrives behind $q$ requests, each with $s$ milliseconds of service remaining. If its own first-token work takes $t$, then its time to first token (TTFT) is $qs+t$. Two preceding requests at 5~ms each add 10~ms. Holding $s$ and $t$ fixed gives $\Delta\mathrm{TTFT}/\Delta q=s$, or 5~ms per additional request in this example. At fixed $q$, a cache miss adds 4~ms if recomputing the prefix takes 4~ms. Paired replays that change one factor at a time can estimate this response. Continuous batching changes service overlap, so the queue response depends on the operating point.
 
 \begin{keybox}
-Admission can improve immediately while the cost of rebuilding state appears only on a later request.
+The request that benefits from reclamation and the request that pays for reconstruction can arrive at different times. A comparison must account for both.
 \end{keybox}
 
 \subsection{Taxonomy of State Management Problems}
@@ -265,7 +265,7 @@ Evolution and reuse & How is state updated, retained, and reused over time? & on
 
 \subsubsection{Five Questions for Comparing State Decisions}
 
-The three dimensions organize the mechanisms in Section~\ref{sec:core-dimensions}. Table~\ref{tab:scaffold} asks five questions about each mechanism. For prefix eviction, the object is a cached prefix and the decision is whether to reclaim it. Reclamation admits one request and may force another to repeat prefill. Time to first token for both requests captures the tradeoff. An evaluation that ends at admission misses the cost on the return visit.
+The dimensions in Table~\ref{tab:taxonomy} classify where a mechanism acts. Table~\ref{tab:scaffold} specifies what to compare within each dimension. For instance, a cache allocator decides whether to reclaim an idle prefix. That decision releases pages for one request and may force another to repeat prefill. Measuring both requests' time to first token exposes the tradeoff. Without a return trace, the cost of losing the prefix remains unknown.
 
 \begin{table*}[t]
 \small
@@ -283,7 +283,7 @@ Coupling path & Why does this state decision propagate to end-to-end behavior? &
 
 Evaluation boundary & Which system-level property is optimized or bounded? & throughput, p99 latency, recovery time, energy, bounded error, forgetting, reuse quality \\
 
-Unresolved contract & Which assumption would have to hold to use the result elsewhere? & age of load estimates, competing reservations, cost on the next use, recovery after handoff \\
+Open question & What evidence would establish whether the result carries over? & age of load estimates, competing reservations, cost on the next use, recovery after handoff \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -311,7 +311,7 @@ Figure~\ref{fig:running-examples} shows who waits in each of three workloads. A 
 
 The fraud detector in Example~A updates each account's transaction history. A campaign causes traffic for several accounts on one worker to exceed its processing capacity. A second worker could take over some of those accounts if their updates are independent. Moving one hot account to an idle worker can help if that worker can serve its updates in order. If the account alone exceeds one worker's capacity, migration leaves that bottleneck intact. Per-key arrival rates and per-worker queues help distinguish those cases, since queueing and synchronization can limit throughput even when the operator itself scales~\cite{zhang2017revisiting,zhang2017mqo}.
 
-Early adaptive stream systems made placement a runtime decision~\cite{abadi2003aurora,abadi2005borealis}. Progress tracking in MillWheel, Naiad, and Dataflow supplies the information needed to act on that decision: a worker can tell when no earlier timestamps can produce further records at the handoff point~\cite{akidau2013millwheel,murray2013naiad,akidau2015dataflow}. A reactive controller needs a view of both the load distribution and the earliest safe handoff.
+Aurora and Borealis made adaptation part of stream execution~\cite{abadi2003aurora,abadi2005borealis}. Acting on skew also requires a way to account for work in flight. MillWheel and Dataflow use watermarks to track event-time progress, while Naiad tracks outstanding work in logical time~\cite{akidau2013millwheel,murray2013naiad,akidau2015dataflow}. An estimated watermark alone cannot authorize a handoff. The protocol must specify where any late record goes and which worker can apply it.
 
 \subsubsection{Cost Modeling Under Locality and Topology}
 
@@ -325,7 +325,7 @@ Routing reads to a valid replica can relieve the update queue when reads and wri
 
 A worker can start a handoff once the runtime has reserved capacity at both endpoints and along the path, checked the migration budget, and established the current ownership epoch. Before accepting updates, the new worker also needs the position through which the old worker has processed events. Checkpoint and replay protocols preserve the input position needed to resume processing~\cite{carbone2015asynchronous,zhao2024recovery}.
 
-A handoff has four responsibilities: drain or fence writes at a known boundary, transfer the shard and its progress record, commit new authority, and resume from that record. Megaphone and Spacker expose different parts of the move, while checkpointing and fast-recovery systems show how to retain the position needed for replay~\cite{nasir2019megaphone,mao2025spacker,carbone2015asynchronous,zhao2024recovery}. A committed ownership record tells recovery which worker is authoritative. Replay and sink semantics determine how duplicate processing affects visible output.
+The old owner drains or fences writes at a known boundary. The new owner receives the shard and its progress record, acquires authority at commit, and resumes from that record. Megaphone uses logical time to delimit a move, while Spacker plans migration as a sequence of key-level operations~\cite{nasir2019megaphone,mao2025spacker}. If a worker fails, recovery needs both the committed owner and a replay position~\cite{carbone2015asynchronous,zhao2024recovery}. Whether replay duplicates an external effect also depends on the sink.
 
 Other controllers can use the same resource during the handoff. For example, a checkpoint may take a snapshot while a migration serializes the same shard. Coordination must account for that concurrency before either controller reserves capacity.
 
@@ -349,32 +349,34 @@ Offloading KV pages to host memory frees GPU capacity and makes later reads cons
 
 \subsubsection{Update Visibility and Maintenance}
 
-In Example~C, a knowledge service accepts new or deleted documents while serving retrieval queries. It must decide when an update becomes visible and when to spend resources on maintenance. Searching a temporary index exposes an insert before a merge, as FreshDiskANN illustrates~\cite{singh2021freshdiskann}. Until the merge finishes, queries search both indexes and compete with maintenance for resources. A retrieval trigger such as Self-RAG chooses when to consult memory and operates on whatever version was published~\cite{asai2024selfrag}. A query triggered during a delayed publication can therefore miss a new document even when the retriever runs exactly as intended. Measuring recall on a fixed corpus hides both publication lag and the scheduling cost of a concurrent repair~\cite{wang2026candor}.
+In Example~C, a document is deleted while queries are arriving. A replica can filter the document from results as soon as the deletion is visible, even if the vector still occupies space. FreshDiskANN separates this filtering from the later merge that repairs the graph~\cite{singh2021freshdiskann}. A query that requires the deletion must wait or use a sufficiently recent replica. A retrieval policy such as Self-RAG controls when to search~\cite{asai2024selfrag}. It cannot by itself ensure that the selected replica has applied the deletion. A fixed-corpus evaluation misses this source of delay and the cost of concurrent repair~\cite{wang2026candor}.
 
 \subsubsection{Retention and Reconstruction}
 
-When the service reclaims state, later work can use a surviving copy, rebuild the object, or continue without it if semantics permit. Serving can rebuild a compatible prefix from its tokens and the matching model configuration. Index repair can recover a representation if the document remains available; deleting the document itself has a different visibility requirement. Continual learning faces another case: if no upstream copy exists, removal of the only retained exemplar makes exact replay of that example impossible. Policies that adapt sample selection to memory budgets must then be compared on later task accuracy and class coverage as the stream evolves~\cite{zhou2025ferret,li2026streamfp}.
+After reclamation, the next operation may use another copy, rebuild the object, or proceed without it. A serving worker can reconstruct a prefix from its tokens under a compatible model and adapter. An index can be rebuilt from surviving documents. A learner that discards the only copy of an example loses the ability to replay it exactly. Under a shrinking memory budget, the effect of that choice may surface many updates later in class coverage and accuracy on earlier tasks~\cite{zhou2025ferret,li2026streamfp}.
 
-Restoration time matters when the object is needed again soon. Where recovery is impossible, the cost appears in the later work that proceeds without the object, such as training on a buffer that has lost a class. In either case the relevant observation window extends to the next affected request or update.
+This difference determines how long to follow a decision. For a cache, a return visit reveals the cost of a miss. For a learner, the relevant observation may be an evaluation on a class that disappeared from the buffer.
 
 \subsection{How KV Eviction Affects the Next Request}
 \label{sec:propagation-trace}
 
-In the serving workload of Example~B, session A has finished a request and its KV prefix remains cached and unpinned. Request B arrives with a long prompt and can start only after enough pages become free. The allocator can evict A's prefix or wait. If A returns while its prefix would still have been cached, eviction can force a reload or recomputation~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}.
+In Example~B, a worker keeps session A's unpinned KV prefix after a request finishes. A new request B needs those pages. The allocator can evict the prefix immediately or wait for another request to release memory. If A returns, the worker may have to reload its prefix or repeat prefill~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}.
 
-If A's prefix is retained, B must wait for another in-flight request to finish and release enough pages. Assume this adds 10~ms to B's first-token latency. Evicting the prefix frees the pages immediately and has negligible direct cost. If A returns with probability \(p\) before it would have been evicted anyway, and there is at most one return, eviction changes summed TTFT by \(-10+p d\)~ms per episode. Here \(d\) is the additional latency on A's visit. A 4~ms recomputation penalty favors eviction for every \(p\). A 20~ms penalty favors retention when \(p>0.5\). These hypothetical numbers compare total waiting across the two requests. A hard latency limit for either request can rule out the policy with the lower total.
+Suppose eviction saves B 10~ms, costs negligible time, and leaves all other service times unchanged. Let \(p\) be the probability of one return by A before the retained prefix would expire, with no further visits in the comparison window. If eviction adds \(d\) milliseconds on that return, the expected change in summed TTFT, eviction minus retention, is \(-10+pd\)~ms. A 4~ms penalty favors eviction for every \(p\). A 20~ms penalty favors retention for \(p>0.5\). The comparison assumes both policies meet each request's latency limit.
 
-A valid remote copy changes the tradeoff. Following MemServe's rule of comparing transfer time with avoided prefill~\cite[Sec.~5.3.1]{hu2024memserve}, consider a hypothetical 16~MB copy with 2~ms of setup on the critical path. Reloading takes 6~ms at 4~GB/s and 22~ms at 0.8~GB/s (decimal units). With a 20~ms recomputation cost, the crossover is about 0.89~GB/s. At \(p=0.75\), eviction increases expected summed TTFT by 5~ms at the slower rate, where A recomputes, and decreases it by 5.5~ms at the faster rate, where A reloads. Figure~\ref{fig:kv-reload-crossover} shows why the same eviction has opposite effects at the two bandwidths.
+Now suppose a valid remote copy survives. We adopt MemServe's comparison of transfer time with avoided prefill~\cite[Sec.~5.3.1]{hu2024memserve}. The times, sizes, and probabilities in this example are hypothetical. For a 16~MB prefix, 2~ms of setup, and effective bandwidth \(b\) in decimal GB/s, reloading takes \(2+16/b\)~ms. Assume the entire reload or prefill lies on A's critical path. With a 20~ms prefill, \(d=\min(20,2+16/b)\). Reloading is faster than recomputing above \(16/18\approx 0.89\)~GB/s (Figure~\ref{fig:kv-reload-crossover}a).
+
+The earlier eviction decision has a different threshold. At \(p=0.75\), eviction reduces expected summed TTFT only if \(d<10/0.75\)~ms, or \(b>24/17\approx1.41\)~GB/s (Figure~\ref{fig:kv-reload-crossover}b). At 1~GB/s, reloading saves 2~ms over recomputation, yet eviction still costs \(0.75\times18-10=3.5\)~ms in expectation. At 0.8~GB/s a reload would take 22~ms, so the worker recomputes and the expected cost rises to 5~ms. At 4~GB/s it reloads in 6~ms and eviction saves 5.5~ms.
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=0.67\linewidth]{figures/pdf/kv_reload_crossover.pdf}
-\caption{Reload versus recomputation in the hypothetical KV example. The 16~MB reload with 2~ms of setup is faster than a 20~ms recomputation above approximately 0.89~GB/s.}
-\Description{Reload time decreases with bandwidth, crossing the constant 20 millisecond recomputation line at 0.89 gigabytes per second.}
+\includegraphics[width=0.95\linewidth]{figures/pdf/kv_reload_crossover.pdf}
+\caption{Two decisions in the hypothetical KV example. In the shaded interval, reloading is faster than recomputing if A returns, yet retaining A's prefix minimizes expected summed TTFT at a return probability of 0.75. Panel (b) shows the expected sum under eviction minus that under retention.}
+\Description{Reload time falls below 20 milliseconds at 0.89 gigabytes per second. Eviction becomes preferable only above 1.41 gigabytes per second, where the expected change in summed first-token latency turns negative.}
 \label{fig:kv-reload-crossover}
 \end{figure}
 
-B gains from earlier admission, while A's delay depends on whether a valid copy survives and how quickly the worker can retrieve it. Section~\ref{sec:comparative-synthesis} takes up the cases in which state also carries write authority or cannot be reconstructed.
+The allocator can make this comparison because a compatible copy survives or the prefix can be rebuilt. A shard with outstanding writes and a training example with no other copy pose different constraints.
 
 \section{Comparative Synthesis Across Domains}
 \label{sec:comparative-synthesis}
@@ -383,11 +385,11 @@ A cached prefix can be discarded and rebuilt under a compatible model. A stream 
 
 \subsection{Validity and Workload-Dependent Utility}
 
-Validity depends on the operation and the state it reads or changes. Spanner orders committed transactions consistently with real time, and a stream worker needs write authority before applying an update~\cite{corbett2012spanner,nasir2019megaphone}. A query may read a valid index version and still miss relevant documents. Authority and version checks apply to individual operations, while utility depends on workload-level measures such as retrieval recall over a query distribution or accuracy on earlier tasks after new training.
+An operation can meet its consistency requirement and still yield a poor result. Spanner requires committed transactions to respect real-time order, and a migrating stream operator must establish which worker can apply each update~\cite{corbett2012spanner,nasir2019megaphone}. In Example~C, a replica that has applied the required deletion may legally answer the query and still miss the nearest surviving document. The version check applies to each read. Retrieval utility depends on the distribution of queries and the documents eligible for each read. Earlier-task accuracy after a sequence of training updates has the same dependence on the evaluation workload.
 
 \subsection{Cross-Domain Comparative Synthesis}
 
-The same state object can support operations with different obligations. Table~\ref{tab:comparison-guide} identifies the condition that changes the action in each domain. Table~\ref{tab:representative-mechanism-matrix} connects those decisions to the results of individual studies and to the conditions that remain untested.
+Table~\ref{tab:comparison-guide} identifies which property of a workload changes the decision. Table~\ref{tab:representative-mechanism-matrix} pairs evidence for each choice with a test of how far the result extends. The distinction matters, for example, when a scheduled transfer in the original study becomes a response to overload in a new deployment.
 
 \begin{table*}[t]
 \small
@@ -418,13 +420,13 @@ FineStream~\cite{zhang2020finestream} runs window queries on a chip where the CP
 
 \subsubsection{LLM Serving and Short-Lived Memory Lifecycles}\label{sec:serving-comparison}
 
-Suppose the worker with the longest matching prefix also has the longest queue. Mooncake~\cite{qin2025mooncake} can route to another worker if its queue, local cache and fetch cost imply an earlier first token. MemServe~\cite{hu2024memserve} also considers queues and cache hits. After routing, its cost-based policy fetches additional blocks when the estimated transfer takes no longer than the prefill it would save. The estimate uses the maximum transfer bandwidth, and its evaluation used eight GPUs in one server. Under inter-server contention, the decision depends on the bandwidth available during the copy.
+Suppose the worker with the longest matching prefix also has the longest queue. Mooncake can favor another worker if the shorter wait outweighs the extra cost of fetching or rebuilding state~\cite{qin2025mooncake}. MemServe accounts for queueing and locality in routing, then estimates whether transferring additional blocks saves prefill time~\cite{hu2024memserve}. Its cost model uses maximum bandwidth and its evaluation used eight GPUs in one server. When several servers share a link, the effective rate can fall below either threshold in Figure~\ref{fig:kv-reload-crossover}. The transfer estimate affects the choice on a return visit. The eviction decision also depends on how often sessions return.
 
-LMCache exposes cache lookup, pinning, and movement through its controller, and connects these operations to inference engines through a connector~\cite{liu2025lmcache}. Together with MemServe's distributed pool and scheduling policy, these interfaces let the runtime select between a surviving copy and recomputation. Safe reuse still requires matching the model, adapter, and prefix context. A completed prefix can have multiple readers. In contrast, Llumnix hands off a running request and must carry KV entries created during the copy so that decoding can continue~\cite{sun2024llumnix}. Neither a lookup result nor a move primitive reserves the shared link. Evaluations must account for retrieval and foreground latency when multiple transfers compete.
+LMCache exposes lookup, pinning, and movement through a controller and connects these operations to inference engines~\cite{liu2025lmcache}. Pinning can keep the source blocks available during a fetch. The transfer still competes for bandwidth, and the recipient must verify the model, adapter, and prefix context before reuse. A live handoff imposes an additional obligation. Llumnix must also transfer KV entries produced while the running request continues to decode~\cite{sun2024llumnix}. Thus a comparison of live migration with prefix reuse must include the cost of catching up with those writes.
 
 \subsubsection{Retrieval Memory and Vector-Index State Layers}\label{sec:index-comparison}
 
-FreshDiskANN keeps its main graph on SSD and puts new vectors into an in-memory index~\cite{singh2021freshdiskann}. Queries search both and filter deleted entries, so insertions are visible before a background merge folds them into the disk graph. SPFresh inserts each new vector into the nearest partition, then splits oversized partitions and reassigns vectors near the new boundary~\cite{xu2023spfresh}. The same insertion burst can therefore leave a disk-graph merge in one system and local partition repair in the other. Comparing their query latency and recall requires aligning update visibility and observing the work during repair.
+FreshDiskANN searches an SSD graph alongside an in-memory index, filtering deleted entries until a background merge consolidates the changes~\cite{singh2021freshdiskann}. SPFresh inserts into a nearby partition, splits oversized partitions, and reassigns vectors near the new boundary~\cite{xu2023spfresh}. A burst of updates may therefore leave a graph merge pending in one system and local repairs in the other. Meanwhile, a retriever such as FlowRAG can itself adapt to changing data~\cite{zhang2026flowrag}. To isolate index maintenance, hold the retriever fixed and record which version served each query. Otherwise a change in recall could reflect a different ranking function, a different searchable corpus, or the repair schedule.
 
 \subsubsection{Continual Learning and Retention Governance}
 
@@ -432,7 +434,7 @@ MIR estimates which retained examples would incur the greatest loss increase aft
 
 \subsubsection{Comparing the Effects of State Decisions}
 
-A transition can be split when the underlying dependency permits it. Megaphone lets unaffected keys progress as independent groups move, while Sarathi-Serve runs decode work between prefill chunks. A single ordered key or an indivisible phase offers no such opportunity. Table~\ref{tab:representative-mechanism-matrix} records the evidence for each mechanism and the test needed to establish comparable effects elsewhere.
+Megaphone and Sarathi-Serve both divide long operations into smaller units, but the opportunity to interleave work comes from different dependencies. Megaphone can move one key group while other groups continue processing. Sarathi-Serve limits the prefill work that competes with ongoing decoding. In both cases, the opportunity to reduce waiting depends on what can run between batches. Table~\ref{tab:representative-mechanism-matrix} identifies the observations needed to test that condition.
 
 \begin{table*}[t]
 \small
@@ -445,9 +447,9 @@ A transition can be split when the underlying dependency permits it. Megaphone l
 Decision & Evidence from the cited work & Unresolved condition or proposed test \\
 \midrule
 Stream progress & MillWheel records keyed state and processing progress so computation can resume after failure~\cite{akidau2013millwheel}. & Authority, replay position, and duplicate effects after an interruption on either side of commit. \\
-Shard migration & In Megaphone's planned NEXMark Q4 move, the latency spike exceeded 2~s all at once, versus an increase of at most 100~ms with batching~\cite[Figure~8]{nasir2019megaphone}. & Foreground backlog when skew triggers a move and live traffic competes for copy resources. \\
+Shard migration & During a planned NEXMark Q4 migration, Megaphone reports a latency spike above 2~s for a single transfer and an increase of at most 100~ms with batching~\cite[Fig.~8]{nasir2019megaphone}. & Peak backlog when skew triggers the move and live traffic competes with the copy. \\
 Device placement & FineStream divides window processing between a CPU and GPU sharing memory~\cite{zhang2020finestream}. & Cost of moving intermediate results when devices communicate over a link. \\
-Approximate queries & BlinkDB selects a sample under a response-time or error constraint and reports the uncertainty~\cite{agarwal2013blinkdb}. & If the estimate triggers an alert, its uncertainty matters most near the alert threshold. \\
+Approximate queries & BlinkDB selects a sample under a time or error constraint and reports uncertainty~\cite{agarwal2013blinkdb}. & How often does sampling reverse an alert decision near its threshold? \\
 Serving capacity & PagedAttention allocates KV blocks on demand. Sarathi-Serve interleaves chunks of prefill with decoding~\cite{kwon2023pagedattention,agrawal2024sarathi}. & Admission and inter-token latency when long prompts arrive during decoding. \\
 Prefix transfer & Mooncake accounts for queues and cache hits. MemServe compares transfer with recomputation. LMCache supplies block lookup and movement~\cite{qin2025mooncake,hu2024memserve,liu2025lmcache}. & Return-visit TTFT under shared-link pressure, including transfer and queue delay on a cache hit. \\
 Adapter residency & S-LoRA manages adapter weights and KV tensors in one memory pool~\cite{sheng2023slora}. & Compatibility of retained KV blocks with the parameters used after an adapter switch. \\
@@ -461,17 +463,17 @@ Retained examples & MIR replays examples at risk in the next update. GDumb train
 \subsection{What the Measurements Establish}
 
 \paragraph{Authority and version validity.}
-At handoff, a progress frontier separates completed work from records that can still arrive. The committed owner and replay position determine where those records are applied. Exactly-once external effects also depend on how the sink handles replay. A compatible prefix can have many readers, and a valid retrieval version may still answer poorly on a shifted corpus. A shared abstraction needs to carry the appropriate authority or version check together with the distinct measure of expected usefulness.
+A frontier can tell the old owner when it has finished earlier records. Only the handoff protocol establishes who may write next. Similarly, a version check can establish which documents a query may see, while recall measures how well the search finds them. A runtime must expose enough information to check validity independently of the observed quality or speed of a result.
 
 \paragraph{Interference during transfer.}
 Megaphone found that smaller batches could reduce the peak latency of a scheduled reconfiguration. A reactive migration, however, may start with little spare capacity. MemServe weighs transfer against recomputation, but its single-server evaluation leaves contention across servers open. In each case the controller needs a capacity estimate for the path used by the new action, including the traffic already on it.
 
 \paragraph{Reconstruction and subsequent work.}
-A compatible prefix can be rebuilt at a latency cost, while an evicted example with no other copy is unavailable for replay. These consequences appear when the session returns or the learner updates again. Section~\ref{sec:design-implications} develops the design requirements that follow from the three comparisons.
+A compatible prefix can be rebuilt at a latency cost. An example discarded from its only buffer can no longer be replayed. The distinction changes what an allocator needs to know before freeing memory. In one case it needs a restoration cost. In the other it needs to know what coverage the remaining buffer provides.
 
 \section{Design Implications for Stateful Runtimes}
 \label{sec:design-implications}
-A shard's destination may be eligible to own it even when the link cannot sustain the copy. Likewise, an allocator may be free to reclaim a prefix while doing so would make a later request miss its latency target. Runtime control has to enforce authority and capacity at the time of action and account for the work affected afterward, including cases such as deletion of a learner's only copy of an example.
+Consider an otherwise idle destination for a hot shard. It may be eligible to take ownership even though the source cannot spare the bandwidth to send the shard. This separates two runtime decisions that a placement policy can easily conflate. The runtime must select a valid destination and determine when the transition itself is affordable.
 
 \subsection{A Design Space for Stateful Runtime Architectures}
 
@@ -485,11 +487,11 @@ Suppose two workers see spare bandwidth on the same link and each plans a copy. 
 
 \subsubsection{Lifecycle Management and Visibility}
 
-Each stage of an object's lifecycle changes the set of operations that can use it. After a shard moves, updates resume at its new owner. Reclaiming a KV page removes it from the reuse path. Index compaction can change which version a replica serves. The runtime needs enough metadata to distinguish those transitions from changes that leave the object's visibility intact.
+After a handoff, an ownership record tells the next writer where to resume. After eviction, a cache directory must distinguish a remote copy from an object that requires reconstruction. In an index, compaction can change the physical layout while preserving the visible version. A single flag indicating that state is present cannot distinguish these cases.
 
 \subsubsection{When a Local Speedup Reaches the Application}
 
-The benefit of a local optimization depends on what the application sees. Faster prefill can delay ongoing decoding, early index publication can leave queries competing with repair, and a smaller replay buffer can reduce accuracy on earlier tasks. Each decision trades an immediate gain against a cost at a different stage or a later time.
+The benefit of a local optimization depends on what the application sees. Faster prefill can delay ongoing decoding, early index publication can leave queries competing with repair, and a smaller replay buffer can reduce accuracy on earlier tasks. For each decision, the comparison must follow the operation that incurs the extra work.
 
 \subsection{Failure Modes and Anti-Patterns}
 
@@ -520,7 +522,7 @@ The runtime can represent these requirements through five interfaces. A \emph{st
 \subsection{Saturation-Aware Migration}\label{sec:migration-admission}
 
 \paragraph{How a move can amplify a burst.}
-Fencing, snapshotting, copying, and replay can compete with foreground requests for CPU, memory bandwidth, storage I/O, and shared links. Near capacity, a small reduction in effective service rate can cause a much larger increase in waiting time. If a controller treats this queue growth as fresh evidence of skew, it may start more copies. Several independent controllers can then overload the same destination or network path. This is a possible source of the sustaining feedback described in studies of metastable failure~\cite{bronson2021metastable}. Megaphone illustrates how staging changes migration granularity~\cite{nasir2019megaphone}. Live VM migration motivates bounded pre-copy and explicit accounting for update churn~\cite{clark2005livemigration}. The admission check below addresses the foreground capacity needed for either kind of move.
+A burst raises the source queue. If the controller starts a copy, snapshotting and serialization can reduce the service rate just when demand is highest. A controller that interprets the resulting queue growth as fresh skew can launch further copies, sustaining the overload even after arrivals subside~\cite{bronson2021metastable}. Megaphone shows how to stage transfers~\cite{nasir2019megaphone}, and live VM migration illustrates the cost of repeatedly copying modified data~\cite{clark2005livemigration}. For a reactive move, the controller must decide whether relief will last long enough to repay that work and whether foreground service can tolerate the transition.
 
 \paragraph{Migration cost and time to settlement.}
 The migration time \(T_{\mathrm{mig}}\) runs from move start to handoff commit. For serial phases, \(T_{\mathrm{mig}}=T_{\mathrm{setup}}+B/b_{\mathrm{eff}}+T_{\mathrm{handoff}}\), where \(B\) includes bulk and catch-up bytes and \(b_{\mathrm{eff}}\) is the transfer rate under foreground load. Setup and handoff cover work outside the transfer interval. Overlapping phases contribute only through the critical path, including any fence on that path. The write pause has a separate limit spanning the entire interval from fencing to resumption, including any copy performed during the pause.
@@ -534,20 +536,24 @@ Let \(H\) be the estimated skew horizon remaining at move start, after detection
 \[
   G(x)=(H-T_{\mathrm{mig}}-T_{\mathrm{settle}})D(x)-C(x)>0.
 \]
-When demand varies or a placement remains overloaded, cumulative waiting is the area under the foreground waiting queues over a common finite window. Residual backlog records unfinished work at the end of that window. If the policies admit different work, admission, rejection, and completion rates also enter the comparison under the same offered load. A short horizon or excessive projected load after handoff rules out the move. Forecasts guide that choice, and post-commit observations establish the actual wait and settlement time.
+For time-varying demand or an overloaded placement, compare the areas under the waiting queues over a common finite window. Residual backlog records unfinished work at the end of that window. If the policies admit different work, admission, rejection, and completion rates also enter the comparison under the same offered load. A short horizon or excessive projected load after handoff rules out the move. Forecasts guide that choice, and post-commit observations establish the realized wait and settlement time.
 
 \paragraph{Capacity reservation and backlog.}
 Over a common control interval, let \(L_r\) bound the rate of foreground work on resource \(r\), \(M_r\) the rate of already admitted migration work, \(m_r\) the rate of the next batch, and \(H_r\) the allowance for uncertainty. A batch is admissible only if \(L_r+M_r+m_r+H_r\le C_r\) for every required resource, where \(C_r\) is a lower bound on usable capacity. The reservation covers both endpoints, the network path, and the work needed to finish or abort. A token bucket limits copy bursts, while a common reservation prevents controllers from spending the same capacity twice.
 
-A sustained skew can trigger a proposal, but the remaining horizon must cover transfer and settlement, both post-handoff loads must fit their service limits, and the batch must fit every resource and the in-flight budget. The runtime enforces the reservations, batch limit, and write-pause limit before and during the move. Bounding the foreground backlog further requires a bound on burst size and a lower bound on delivered service. Suppose admitted foreground arrivals in every interval of length \(t\) are at most \(\sigma+\rho t\) records, with initial backlog included in \(\sigma\). Suppose every continuously backlogged interval receives at least \(R(t-d)^+\) records of service, where \(z^+=\max(0,z)\), \(R>\rho\), and \(d\) includes repeated fence delays~\cite{leboudec2001networkcalculus}. The resulting backlog bound is
+Even a feasible reservation can leave a key waiting behind a write fence. For each protected class, count every pending record once across both owners, including records held in transit. Let \(q\) be the backlog when the controller decides. Suppose that, throughout the remaining observation window, every interval of length \(t\) admits at most \(\sigma+\rho t\) new records. Every continuously backlogged interval must receive at least \(R(t-d)^+\) records of service, where \(z^+=\max(0,z)\), \(R>\rho\), and \(d\) accounts for all interruptions, including repeated fences~\cite{leboudec2001networkcalculus}. A conservative ceiling on subsequent backlog is
 \[
-\sup_{t\ge 0}\{\sigma+\rho t-R(t-d)^+\}=\sigma+\rho d .
+q+\sup_{t\ge 0}\{\sigma+\rho t-R(t-d)^+\}=q+\sigma+\rho d .
 \]
-The upper bound follows from the interval since the queue last emptied, or since observation began. The difference between the arrival envelope and the service guarantee is largest at \(t=d\). In practice, the premise requires a lower bound on service for each protected class and bottleneck. Spare CPU or link bandwidth does not guarantee service to a fenced key. A pause bound for one fence is insufficient if successive fences can starve the same key.
+Measure \(t\) from the decision or, if the queue has since emptied, from the start of the current busy period. In the latter case the initial backlog is zero. The gap between the arrival and service bounds peaks at \(t=d\). The service bound must hold across the handoff for the protected class. Spare capacity at the destination cannot serve a fenced key.
 
-A service contract may also require that migration never raise the peak above fixed placement. For a protected class, count its backlog across both owners over the same interval, with identical arrivals, admissions, initial backlog and no loss. The arrival and service bounds must hold for this aggregate backlog. A bound for only one owner's queue is insufficient. If a matched fixed-placement replay reaches \(P_0\) records, \(\sigma+\rho d\leq P_0\) suffices to rule out a larger peak on that trace. A second upper bound for fixed placement cannot establish this comparison. Where the service contract requires this relative guarantee, the controller must defer unless it can establish the comparison before fencing. Even equal peaks can occur at different times.
+\paragraph{Comparing peaks before the move.}
+Fix a window from burst onset to a recovery cutoff. Compare migrating now with keeping the current placement. Both policies share the history up to the decision and admit the same records at the same times without loss. Let \(P\) be the peak so far. If \(q+\sigma+\rho d\leq P\), the migration peak stays at \(P\) over the full window, whereas the fixed-placement peak is at least \(P\). This sufficient condition requires no forecast of the reference queue. The migration queue can still be longer at individual times.
 
-Stale observations or demand outside the envelope cause the controller to stop new batches before fencing and slow any interruptible copies. Reservations still cover completion, safe abort before commit, or recovery under the new epoch after commit. During sustained overload, foreground admission control or routing to a valid replica can limit pressure where the service contract permits. Copies resume at a low rate only after queues begin to drain and backpressure remains below a lower threshold for the recovery interval. A brief dip therefore cannot restart copying.
+Suppose the backlog has fallen from a peak of 40 to 20 records. With \(\sigma=8\) records, \(\rho=80\) records/s and \(R=90\) records/s, the delay limit is \((40-20-8)/80=0.15\)~s. At 0.10~s the ceiling is 36 records. At 0.20~s it is 44, so the test is inconclusive. A controller requiring peak protection then defers unless a tighter bound suffices. The test is conservative early in a burst, when \(q\) may equal \(P\).
+
+\paragraph{Stopping and resuming.}
+Table~\ref{tab:migration-contract} summarizes the checks. If measurements are stale, demand exceeds its envelope, or backpressure reaches the stop threshold, the controller blocks new batches and slows interruptible copies. The bound depends on its premises throughout the window. Stopping after a violation cannot restore a guarantee for past traffic. Reservations cover safe abort before commit or recovery under the new epoch afterward. During sustained overload the runtime can limit admissions or route reads to a valid replica where permitted. Copying resumes at a low rate only after the queues drain below the restart threshold for a specified interval and the controller rechecks the reservation.
 
 \begin{table}[t]
 \small
@@ -560,7 +566,8 @@ Field & What it protects & Response when the check fails \\
 \midrule
 Saturation guard & Foreground capacity at both workers and along the shared path & Defer before taking a snapshot or fencing. \\
 Migration budget & Per-resource rates and the cluster-wide in-flight limit & Reject or queue the reservation. \\
-Negative-feedback boundary & Foreground queue growth and backpressure during a copy & Reduce interruptible copy rate, stop new batches, and apply restart hysteresis. \\
+Peak backlog & Service for the same traffic across both owners & If peak protection is required, defer until the bound is certified. \\
+Negative feedback & Queue growth and backpressure during copying & Slow copies, stop new batches, and require sustained recovery before restart. \\
 Rollback scope & Single write authority and the progress boundary for replay & Release a pre-commit fence at the old owner, or recover at the committed epoch. \\
 Coordination scope & Shared reservations and exclusive destination leases for conflicting moves & Serialize conflicts and retry after randomized backoff. \\
 \bottomrule
@@ -568,14 +575,14 @@ Coordination scope & Shared reservations and exclusive destination leases for co
 \end{table}
 
 \paragraph{Coordination across workers.}
-Workers acquire shared per-resource tokens and any destination leases before fencing. The epoch on a lease prevents a delayed controller from authorizing a second owner, and recording each completed move's direction makes reversals visible. Admission may also depend on a predicted decrease of at least \(\epsilon>0\) in a cluster score \(\Phi=\sum_i[(u_i-u_*)^2+\gamma(q_i/q_*)^2]\). Here \(u_i\) is normalized bottleneck utilization, \(u_*\) a target, \(q_i\) foreground backlog, \(q_*>0\) a reference backlog, and \(\gamma\geq0\) a workload-specific weight. Comparable settled windows under the same demand and capacity provide the realized change in the score.
+Controllers acquire shared resource tokens and any destination leases before fencing. Workers reject stale epochs, and the controller records each move's direction to detect reversals. One possible admission rule requires a predicted decrease of at least \(\epsilon>0\) in a cluster score \(\Phi=\sum_i[(u_i-u_*)^2+\gamma(q_i/q_*)^2]\). Here \(u_i\) is normalized bottleneck utilization at worker \(i\), \(u_*\) a target, \(q_i\) foreground backlog, \(q_*>0\) a reference backlog, and \(\gamma\geq0\) a workload-specific weight. Settled windows under the same demand and capacity reveal whether the predicted decrease occurred.
 
-\emph{Conditional bound.} Under fixed external demand and capacity, suppose each move or coordinated group in a sequence decreases the realized settled score by at least \(\epsilon\). After \(k\) steps, the cumulative decrease is at least \(k\epsilon\). Since \(\Phi\geq\inf\Phi\), at most \(\lfloor(\Phi_0-\inf\Phi)/\epsilon\rfloor\) steps can satisfy that premise. Concurrent moves count as a group and require a joint decrease. Changes in workload or capacity can reset the comparison. The bound counts settled moves in this regime. Retries, transient queueing, and overload recovery require separate analysis.
+\emph{Limit on settled moves.} If each move or coordinated group reduces the realized score by at least \(\epsilon\) under fixed demand and capacity, then \(k\) such steps reduce it by at least \(k\epsilon\). Since \(\Phi\geq\inf\Phi\), the sequence contains at most \(\lfloor(\Phi_0-\inf\Phi)/\epsilon\rfloor\) steps. A prediction alone gives no such bound. The argument excludes retries and transient queueing, and a change in demand or capacity can reset the comparison.
 
 \paragraph{Worked example: peak backlog versus eventual relief.}
-Consider two fluid queues, initially empty, with capacities of 100 records/s each. A four-second burst offers the source 110 records/s, and the destination receives 50 records/s. A movable group accounts for 30 records/s of the source burst. Assume eager migration takes the first two seconds and lowers the source's available foreground service to 85 records/s during the copy. Traffic shifts only after the handoff. Existing source backlog stays at the source. The destination has capacity for all redirected arrivals, and the example assumes no retries, drops, or additional fence delays.
+Consider two initially empty fluid queues, each serving 100 records/s. A four-second burst sends 110 records/s to the source and 50 to the destination. An eager copy takes two seconds and leaves source service of 85 records/s. Assume the movable keys account for 30 records/s and remain current throughout copying, so all queued records at handoff belong to keys staying at the source. Only new arrivals for the moved keys switch workers. The destination has ample capacity, with no retries, drops, or additional fence delays.
 
-Under fixed placement, the source backlog grows at 10 records/s and peaks at 40 records at the end of the burst. Under eager migration, it grows at 25 records/s during the copy and reaches 50 records at handoff. The shifted placement leaves 80 records/s of load at each endpoint. The source then drains its pending records at 20 records/s until the burst ends, leaving 10 records. Thus the eager policy improves the end-of-burst backlog while raising the peak by 25\%. The saturation-aware rule defers this candidate at burst onset because the foreground demand already exceeds source capacity. With all other decisions held fixed, the resulting backlog equals the fixed-placement trace. Figure~\ref{fig:migration-backlog-trace} locates the eager policy's peak at handoff, before the new placement begins to drain the queue.
+With fixed placement the source accumulates 10 records/s and reaches 40 at burst end. During the eager copy it accumulates 25 records/s and reaches 50 at handoff. Each worker then receives 80 records/s, so the source drains 20 records/s and finishes with 10 records. The guarded policy defers because demand already exceeds source capacity. Its queue follows the fixed-placement curve in Figure~\ref{fig:migration-backlog-trace}.
 
 \begin{figure}[!htbp]
 \centering
@@ -585,15 +592,15 @@ Under fixed placement, the source backlog grows at 10 records/s and peaks at 40 
 \label{fig:migration-backlog-trace}
 \end{figure}
 
-For a burst of length \(H\) and copy duration \(\tau\le H\), the two peak backlogs are \(25\tau\) and \(10H\) records under eager and fixed placement, respectively. The eager copy has the larger peak if \(\tau>0.4H\). This calculation isolates the feedback risk from lost capacity and uses assumed rates, not system measurements. As utilization approaches one, stochastic queueing can further magnify a service-rate loss~\cite{kingman1961single}. Table~\ref{tab:disturbance-evaluation-matrix} proposes varying burst duration and copy cost independently and measuring both peak and end-of-burst backlog.
+The area under the fixed-placement curve is \(4\times40/2=80\) record-seconds. The eager policy incurs \(2\times50/2+2\times(50+10)/2=110\) record-seconds over the same four seconds. Its lower terminal backlog thus hides both a 25\% higher peak and 37.5\% more cumulative waiting during the burst. For burst duration \(H\) and copy time \(\tau\le H\), the peaks are \(25\tau\) and \(10H\), so eager migration raises the peak when \(\tau>0.4H\). Stochastic waiting can be especially sensitive to lost capacity near saturation~\cite{kingman1961single}.
 
 \paragraph{Worked example: admission and expected waiting savings.}
-At move start, suppose the skew will last another 20~s. A batch shifts 20 records/s from a source receiving 95 records/s to a destination receiving 40 records/s. The two CPUs and shared link are the only limiting resources in this example. All three totals in Table~\ref{tab:migration-example-budget} fit their capacity bounds, and the destination can serve its new load of 60 records/s. At the reserved 20~MB/s, the 20~MB copy takes 1~s. Setup takes 0.2~s and handoff 0.3~s, for \(T_{\mathrm{mig}}=1.5\)~s, including a 20~ms write pause within the 25~ms limit. Settlement takes another 0.5~s in this example.
+Now suppose the skew will last another 20~s and a batch shifts 20 records/s from a source receiving 95 records/s to a destination receiving 40. Table~\ref{tab:migration-example-budget} gives the assumed budgets during copying. At the reserved 20~MB/s a 20~MB copy takes 1~s. Setup and handoff add 0.2 and 0.3~s, respectively, for \(T_{\mathrm{mig}}=1.5\)~s. This includes a 20~ms write pause within a 25~ms limit. Assume settlement takes 0.5~s.
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \small
 \centering
-\caption{Hypothetical resource bounds during the admitted move. CPU rates are in foreground-record equivalents per second.}
+\caption{Hypothetical budgets during the 20~MB copy. CPU rates are in foreground-record equivalents per second. The final columns compare combined demand and reserves with available capacity.}
 \label{tab:migration-example-budget}
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
@@ -606,16 +613,16 @@ Shared path (MB/s) & 50 & 10 & 20 & 10 & 90 & 100 \\
 \end{tabular}
 \end{table}
 
-An M/M/1 approximation at each endpoint gives \(W=\lambda/[\mu(\mu-\lambda)]\) for service rate \(\mu=100\) records/s. Before the move, the source and destination waits are 190 and 6.7~ms. At the new rates of 75 and 60 records/s, the source wait falls to 30~ms and the destination wait rises to 15~ms. The net saving is \(D\approx15.17\) request-seconds per second. With \(C=2.5\) request-seconds and 18~s left after settlement, the expected benefit is \(G\approx270.5\) request-seconds. Under the assumed budgets the copy fits, and its expected waiting savings exceed its transient cost. The Poisson arrival model permits arbitrarily large bursts, so this estimate alone gives no deterministic backlog guarantee.
+For the settled periods, model each endpoint as an M/M/1 queue with \(\mu=100\) records/s and mean queue wait \(W=\lambda/[\mu(\mu-\lambda)]\). The source and destination waits are initially 190 and 6.7~ms. At 75 and 60 records/s they become 30 and 15~ms. The net saving is \(D\approx15.17\) request-seconds per second. For an assumed transient cost \(C=2.5\) request-seconds and 18~s after settlement, \(G\approx270.5\) request-seconds. Poisson arrivals permit arbitrarily large bursts. A controller requiring deterministic peak protection would need an independently enforced arrival envelope and service guarantee.
 
-\subsection{Cross-Domain Case Studies}
+\subsection{Choosing an Observation Window}
 
-Appendix~C develops the three running examples as proposed tests. A serving trace follows the request admitted by reclaiming a prefix and the session that returns for it. A shard handoff exposes the choice of recovery owner and replay position, while a concurrent index update exposes the effect of replica visibility on queries.
+The three examples require different stopping points. A migration trace ends only after the queue has recovered or a stated cutoff is reached. A cache trace must allow enough time for a return visit. An index trace includes reads during publication and repair. Appendix~C of the supplement gives the corresponding event sequences.
 
 \section{Evaluation and Research Outlook}
 \label{sec:evaluation-outlook}
 
-The observation window determines whether a comparison captures the costs shifted by a state decision. It begins at a comparable initial state and continues through transfer, refresh, or eviction to the next request or update that uses the affected state. Counting useful completions alongside queue or memory pressure distinguishes faster service from work the policy rejected or deferred.
+Suppose a controller reduces the queue by rejecting more requests. The queue alone suggests an improvement even if fewer requests finish on time. Counting useful completions against the same offered workload makes that tradeoff visible.
 
 \subsection{Evaluation Dimensions for Future Surveys and Systems}\label{sec:disturbance-evaluation}
 
@@ -633,35 +640,35 @@ The alternatives in Table~\ref{tab:disturbance-evaluation-matrix} face the same 
 \toprule
 Scenario & Workload and comparison & Outcomes \\
 \midrule
-Hot-key migration & Fixed placement, eager migration, and guarded batches under identical arrivals, with burst duration and copy cost varied independently. & Peak and end-of-burst backlog, late and rejected work, useful completions, migration bytes, reversals, and recovery time. \\
+Hot-key migration & Fixed placement, eager migration, and guarded batches under identical arrivals. Vary burst duration and copy cost independently. & Peak and terminal backlog, queue area, late and rejected work, useful completions, migration bytes, reversals, and recovery time. \\
 KV reclamation & The same revisits after cache pressure, with the original prefix either evicted or retained. & Pages freed during the burst, later reload or prefill time, and time to first token. \\
-Index maintenance & Identical queries and updates with different repair schedules and publication times. & Recall, query latency, time until a deletion is visible, and pending updates. \\
+Index maintenance & Replay queries and updates with a fixed retriever and vary the repair and publication schedules. & Version violations, recall on the served version, visibility lag, query latency, and pending repairs. \\
 Sample retention & Identical task streams with memory reduced at the same update. & Actual memory use, examples removed or compressed, and accuracy on earlier tasks after later updates. \\
 Shared middleware & The same serving, retrieval, and update workloads running in isolation and together on a shared link. & Foreground SLO violations, background progress, and unfinished work when the burst ends. \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The migration and cache tests extend two observations: copies consume sender resources while events arrive~\cite{nasir2019megaphone}, and a remote cache hit still costs time to fetch~\cite{hu2024memserve}. In the migration test, initial queues, destination capacity, candidate keys, and foreground admission stay fixed across policies. After the input rate returns to its pre-burst level, the measurement continues through queue recovery or to a stated observation limit. For each protected class, report both peaks over the same interval and their difference in records. Their ratio is defined only when the fixed-placement peak is positive. End-of-burst backlog, useful completions, and accepted, deferred, and rejected events explain why the queues changed. Ownership reversals distinguish unstable placement from pauses and failed attempts.
+For migration, hold initial queues, destination capacity, candidate keys, and admitted traffic fixed. Start the observation at burst onset and use the same cutoff for all policies, reporting any unfinished recovery. For each class, count waiting records at both workers and in transit without duplication. Report the peak difference in records, the area under the queue, and the backlog at burst end. A peak ratio is meaningful only for a positive reference peak. If a policy regulates admissions, also report deferred and rejected events against the common offered load.
 
 \subsection{Boundary Conditions and Threats to Transfer}
 
-A transfer claim must name the state object, the correctness or quality constraint, and the measurement horizon. Under the handoff protocol considered here, a stream shard has a single writer at each committed epoch, so the key test is recovery on either side of the ownership change. Multiple workers can read a compatible prefix, so the serving test follows a return visit through lookup, reload, or recomputation. An index can meet a version constraint while losing recall under corpus drift. Its evaluation therefore measures both visibility and retrieval quality while updates run.
+A query may satisfy the minimum version and still miss relevant documents. For Example~C, compare the returned top \(k\) with the exact top \(k\) on the version actually searched, under the same ranking function. This isolates approximation error. Record separately whether that version met the query's freshness requirement and how long the query waited. A fast answer from an ineligible replica violates the version requirement even if its recall on that replica is perfect.
 
-A benchmark that ends at the copy or reclamation pause can miss a rebuild, a returning request, or a later training round. Any work outstanding at the end of measurement affects how far the result transfers. So do the error, freshness, and latency limits under which that work was performed.
+For cache eviction, sampling only sessions that return overstates the expected cost of a miss. Include every eligible eviction opportunity in a fixed observation window, count returns under both policies, and flag sessions whose follow-up ends early. A visit absent from the trace may have been censored by the cutoff.
 
 \subsection{An Integrated Research Agenda}
 
-\emph{Admitting control work with stale observations.} A conservative demand estimate may arrive too late for a migration to pay off. Putting arrivals, completions, and reservations on one clock helps distinguish inherited backlog from backlog created by the copy. Independent changes to telemetry age and burst duration can reveal both missed opportunities and violations of the forecast envelope.
+\emph{Admitting work from delayed observations.} The measured queue can shrink while a reservation is in flight, or a second burst can consume the apparent headroom. Vary telemetry age independently of burst duration. At each decision, compare the admissible delay inferred from the old queue with the delay supported by the queue at actuation. Comparing these decisions reveals when stale observations admit an unsafe move or cause the controller to miss a feasible one.
 
 \emph{Coordinating independent data paths.} Separate controllers can each see the same available bandwidth and spend it at the same time. A comparison between independent admission and shared reservations under synchronized bursts would show whether the latter protects foreground latency while preserving transfer progress and avoiding starvation.
 
-\emph{Estimating the value of state after reclamation.} Cache hits reveal reuse only for objects that survived. Linking returning requests to their earlier evictions would expose reconstruction delays that hit statistics omit. In a replay buffer, following class coverage and earlier-task accuracy after a budget cut addresses the analogous question: which classes can later training still represent?
+\emph{Estimating the value of discarded state.} Cache hits reveal reuse only for prefixes that survived. A lightweight record of an evicted prefix can reveal a later match, but it cannot reveal how long the request would have waited had the prefix occupied memory throughout. Replaying both policies with the same arrivals exposes that opportunity cost. For a learner, a parallel comparison tracks which classes lose coverage and how their accuracy changes after a buffer reduction.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-Moving, reclaiming, or repairing state changes who can use it and when the service pays for that decision. In stream processing, a handoff succeeds only if the new owner can resume at the correct position and the copy leaves enough capacity for foreground work. In serving, the gain from admitting one request can be offset by prefill on a later visit. Retention can go further by changing which examples a learner can ever replay. These differences explain why the same local optimization can have different service effects. A migration can even leave fewer records at burst end while making more records wait at handoff. Deciding whether it helped requires following the same foreground traffic through both intervals. For a cache or a replay buffer, the corresponding observation ends with the request or training update that next needs the discarded state.
+The cost of managing state often falls on an operation other than the one that prompted the decision. A stream processor can finish a burst with fewer records waiting even as the copy raises both peak backlog and cumulative delay. A serving worker may be able to reload a prefix faster than it can recompute it and still do better to keep the prefix. In retrieval, a fast search can satisfy a recall target on a version the query was never allowed to read. These cases call for a common discipline in evaluating stateful runtimes. Identify which operations may use the state, account for the resources they share, and follow them long enough to observe what they must recover.
 
 \clearpage
 
