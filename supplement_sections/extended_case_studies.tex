@@ -1,6 +1,6 @@
 \section{Case Studies in Serving, Migration, and Retrieval}
 
-Each comparison in Table~\ref{tab:case-walkthroughs} starts from the same state and replays the same arrivals under the alternative policies. The observation window includes sessions that never return, records delayed by a handoff, and queries that wait for a deletion to become visible.
+The comparisons in Table~\ref{tab:case-walkthroughs} pair policies under the same initial state and arrivals. The cost of reclaiming a prefix depends on how often the session returns. During a handoff or an index update, the delay falls on records waiting for a writer and queries waiting for a new version.
 
 \begin{table}[H]
 \small
@@ -13,8 +13,8 @@ Each comparison in Table~\ref{tab:case-walkthroughs} starts from the same state 
 Case & Event sequence and comparison & Observable consequences \\
 \midrule
 Serving &
-Retain A's unpinned KV prefix and let B wait, or evict it to admit B. Replay the same session arrivals with matching model, adapter, and prefix context~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}. &
-Pages freed, B's time to first token, return frequency, and A's reload or prefill cost on a return. Count episodes with no return when estimating the net effect. \\
+B waits for memory while the worker retains A's unpinned KV prefix, or starts immediately after eviction. Both policies see the same arrivals, model, adapter, and prefix context~\cite{kwon2023pagedattention,hu2024memserve,liu2025lmcache}. &
+Pages freed, B's time to first token, A's return frequency across all sessions, and the cost of reloading or repeating prefill on a return. \\
 Shard handoff &
 Independently assignable keys move to a new owner. In separate runs, a worker fails after copying, just before or just after the ownership commit~\cite{carbone2015flink,nasir2019megaphone,mao2025spacker}. &
 Committed epoch, replay position, duplicate or missed updates, write pause, peak and terminal backlog across owners, queue area, and time to recover. \\
