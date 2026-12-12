@@ -2,7 +2,7 @@
 
 \subsection{Contract Fields}
 
-Table~\ref{tab:supp-design-guide} specifies what a controller must know before it acts and what the recovery path must preserve.
+The fields in Table~\ref{tab:supp-design-guide} link a measurement to the object it describes, the actions a controller can take, and the state that survives a failure.
 
 \begin{table}[H]
 \small
@@ -11,9 +11,9 @@ Table~\ref{tab:supp-design-guide} specifies what a controller must know before i
 \label{tab:supp-design-guide}
 \begin{tabular}{@{}p{0.25\textwidth}p{0.43\textwidth}p{0.22\textwidth}@{}}
 \toprule
-Runtime concern & Condition to specify & Contract field \\
+Runtime concern & Decision & Contract field \\
 \midrule
-Delayed observations & Which object and operation does each measurement describe, and when was it taken? & Object identifier, signal and timestamp \\
+Delayed observations & Which measurement applies to the current object and operation? & Object identifier, signal, and timestamp \\
 Competing actions & Which service limits take precedence when two actions need the same resource? & Admission limits and arbitration \\
 Changes to live state & Which operations may allocate, update, share, compact, or reclaim an object? & Allowed actions by object state \\
 Recovery & Which invariants survive migration, replay, rebuild, or restore? & Ownership, replay position, and visibility \\
@@ -21,17 +21,17 @@ Recovery & Which invariants survive migration, replay, rebuild, or restore? & Ow
 \end{tabular}
 \end{table}
 
-\subsection{Contract Principles}
+\subsection{Reservations on a Shared Link}
 
-Suppose a worker measures 40~MB/s of spare link bandwidth. Two controllers each request 30~MB/s before the next measurement. Recording the first grant against the shared budget leaves 10~MB/s available for the second request, even though both controllers received the same observation.
+A worker reports 40~MB/s of spare bandwidth on a link. Two controllers each request 30~MB/s before the next measurement. Once the first receives its grant, only 10~MB/s remains for the second despite their identical observations.
 
-\subsection{Architecture Axes}
+\subsection{Scope of Coordination}
 
-An embedded allocator can protect pages local to one worker. Reserving the link in the preceding example requires all senders to consult the same budget or to hold disjoint shares of it. An observation timestamp alone cannot prevent two conflicting grants.
+An embedded allocator can protect pages local to one worker. On the shared link, senders can draw from one reservation budget or hold disjoint shares of it. Either arrangement accounts for grants issued between measurements.
 
-\subsection{Anti-Pattern Repairs}
+\subsection{Failure Modes}
 
-Figure~\ref{fig:supp-antipattern-map} relates recurring failures to missing control boundaries. For instance, a faster read path can defer maintenance and leave more pending updates, while a transfer with ambiguous authority can resume at the wrong worker or replay position.
+A shorter read path can leave more pending updates if it postpones maintenance. At handoff, an ambiguous ownership record can direct replay to the wrong worker. Figure~\ref{fig:supp-antipattern-map} relates these failures to the information available to each controller.
 
 \begin{figure*}[t]
 \centering
@@ -43,7 +43,7 @@ Figure~\ref{fig:supp-antipattern-map} relates recurring failures to missing cont
 
 \subsection{Migration Admission and Recovery}
 
-Table~\ref{tab:supp-policy-skeleton} orders the checks for one candidate batch. The prior peak in step~4 includes only observations from the current disturbance, up to the decision. A new batch needs a fresh check because the queue and the outstanding reservations may both have changed.
+In Table~\ref{tab:supp-policy-skeleton}, the peak for each class covers the current burst up to the decision. A batch changes both the queue and the outstanding reservations, so the controller recomputes the margin before admitting the next batch.
 
 \begin{table*}[t]
 \small
@@ -53,22 +53,22 @@ Table~\ref{tab:supp-policy-skeleton} orders the checks for one candidate batch. 
 \toprule
 Step & Runtime decision \\
 \midrule
-1 & Record the observation time, the current backlog, and the peak since burst onset for each protected class. \\
-2 & Identify the keys contributing to the hotspot. Select a group that can move without violating update order. \\
-3 & Check residual capacity at both workers and on the link. Defer if bounds are missing, observations are stale, or backpressure reaches the stop threshold. \\
-4 & Check the write pause and expected waiting savings. For peak protection, compare current backlog plus the burst allowance and arrivals during the bounded delay with the prior peak. Defer if protection cannot be established. \\
-5 & Reserve before fencing. Stop new batches as pressure rises. Preserve resources to abort safely before commit or to recover at the committed epoch afterward. \\
-6 & Resume at a low rate only after sustained recovery below the restart threshold. Recheck bounds and reservations for each batch. \\
+1 & The controller tracks the observation time, current backlog, and peak since burst onset for each protected class. \\
+2 & Per-key arrival rates identify the hot keys. Keys with independent updates can move together while preserving update order. \\
+3 & Admission requires current bounds on spare capacity at both endpoints and on the link, with backpressure below the stop threshold. \\
+4 & The write pause must fit its limit and expected waiting savings must be positive. For a protected class, the controller also requires \(q+\sigma+\rho d\le P\), where \(q\) is the current backlog, \(P\) the peak so far, and \(\sigma+\rho d\) the arrival bound during the service delay \(d\). \\
+5 & The controller reserves capacity before fencing. At the stop threshold, new batches wait while existing reservations cover abort before commit or recovery under the committed epoch. \\
+6 & After sustained recovery below the restart threshold, the controller renews the reservation and resumes at a low rate. \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 \subsection{Representation, Placement, and Recovery Costs}
 
-The cost of accessing state depends on its representation. QServe and ATOM use quantization to reduce the footprint of inference~\cite{lin2025qserve,zhao2024atom}. The attention path also depends on which entries the runtime uses and how the kernel reaches them, as illustrated by SampleAttention and FlashInfer~\cite{zhu2024sampleattention,ye2025flashinfer}. A representation that saves bytes can change kernel work or output quality. The relevant comparison includes both the work saved and the effect on the application.
+The cost of accessing state depends on its representation. QServe and ATOM use quantization to reduce the footprint of inference~\cite{lin2025qserve,zhao2024atom}. The attention path also depends on which entries the runtime uses and how the kernel reaches them, as illustrated by SampleAttention and FlashInfer~\cite{zhu2024sampleattention,ye2025flashinfer}. At a given memory budget, these decisions affect kernel time and the quality of the generated output.
 
-Placement determines which links and memory tiers carry the work. HeterInfer and MoE-Lightning exploit heterogeneous resources in inference~\cite{chen2025heteroinfer,cao2025moelightning}. At a different layer, Colloid changes tiered memory placement to account for contention~\cite{vuppalapati2024colloid}. When comparing placements, count transfer time and queueing on the path that the foreground request actually uses.
+Placement determines which links and memory tiers carry the work. HeterInfer and MoE-Lightning exploit heterogeneous resources in inference~\cite{chen2025heteroinfer,cao2025moelightning}. At a different layer, Colloid changes tiered memory placement to account for contention~\cite{vuppalapati2024colloid}. The delay a request experiences includes both transfer time and queueing on its path.
 
-Recovery adds work outside the access path. Check-N-Run reduces checkpoint traffic when training recommender models, while pFSCK parallelizes filesystem checking and repair~\cite{eisenman2022checknrun,domingo2021pfsck}. Their costs arise at different times: checkpoint writes share resources with training, whereas repair governs the time and work needed to restore service after inconsistencies are found.
+Recovery adds work outside the access path. Check-N-Run reduces checkpoint traffic when training recommender models, while pFSCK parallelizes filesystem checking and repair~\cite{eisenman2022checknrun,domingo2021pfsck}. Checkpoint writes compete with training for bandwidth. Repair time affects how soon service resumes after a failure.
 
-Near-core decompression and CXL-based inference locate execution and state at different points in the memory hierarchy~\cite{gerogiannis2025deca,gu2025cent}. The costs of movement, representation, and recovery therefore depend on the actual data path and the failure conditions the system must handle.
+Near-core decompression and CXL-based inference locate execution and state at different points in the memory hierarchy~\cite{gerogiannis2025deca,gu2025cent}. Execution near the stored data changes which intermediate results cross a link before a request completes.
