@@ -1,28 +1,52 @@
-\begin{tikzpicture}[x=2.22cm,y=0.09cm,font=\sffamily\small]
+\begin{tikzpicture}[x=1.6cm,font=\sffamily\small]
 \definecolor{reloadblue}{HTML}{285F91}
 \definecolor{recomputeorange}{HTML}{A95018}
-\draw[black!15,thin] (0.58,10) -- (4.43,10) (0.58,30) -- (4.43,30);
-\draw[black!80,line width=0.65pt] (0.58,31) -- (0.58,0) -- (4.43,0);
-\foreach \v in {0,10,20,30} {
-  \draw[black!80] (0.58,\v) -- ++(-0.045,0) node[left=2pt] {\v};
-}
-\foreach \v in {1,2,3,4} {
-  \draw[black!80] (\v,0) -- ++(0,-0.80) node[below=2pt] {\v};
-}
-\node[rotate=90] at (0.24,15.5) {Additional time for A (ms)};
-\node at (2.51,-6.9) {Effective transfer bandwidth (GB/s)};
+\definecolor{gapfill}{HTML}{FAE5D5}
+\pgfmathsetmacro{\reloadthreshold}{16/(20-2)}
+\pgfmathsetmacro{\evictthreshold}{16/(10/0.75-2)}
 
-\draw[recomputeorange,densely dashed,line width=1pt] (0.58,20) -- (4.43,20);
-\draw[reloadblue,line width=1.05pt] plot[domain=0.58:4.43,samples=65] (\x,{2+16/\x});
-\draw[black!60,densely dotted] (0.8889,0) -- (0.8889,20);
-\draw[black,fill=white] (0.8889,20) circle[radius=1.6pt];
-\node[anchor=west,fill=white,inner sep=2pt] at (1.70,15.15) {Crossover at 0.89 GB/s};
-\draw[black!65,-{Stealth[length=1.5mm]},line width=0.5pt] (1.69,15.15) -- (0.918,19.5);
-
-\fill[reloadblue] (0.8,22) circle[radius=1.7pt];
-\node[anchor=south west,text=reloadblue] at (0.81,22.8) {22 ms at 0.8 GB/s};
-\fill[reloadblue] (4,6) circle[radius=1.7pt];
-\node[anchor=south east,text=reloadblue] at (4.04,7.00) {6 ms at 4 GB/s};
-\node[anchor=south east,text=recomputeorange] at (4.4,20.65) {Recompute (20 ms)};
-\node[anchor=north west,text=reloadblue] at (2.66,7.7) {Reload};
+% Both panels use decimal GB/s. Shading marks the range in which the
+% best restoration method changes before the best eviction policy does.
+\begin{scope}[y=0.105cm]
+  \node[font=\sffamily\small\bfseries] at (2.47,35) {(a) Restoring A's prefix};
+  \fill[gapfill] (\reloadthreshold,0) rectangle (\evictthreshold,30);
+  \draw[black!18] (0.58,10) -- (4.4,10) (0.58,30) -- (4.4,30);
+  \draw[black!80] (0.58,30) -- (0.58,0) -- (4.4,0);
+  \foreach \v in {0,10,20,30}
+    \draw (0.58,\v) -- ++(-0.05,0) node[left=1pt] {\v};
+  \foreach \v in {1,2,3,4}
+    \draw (\v,0) -- ++(0,-0.65) node[below=1pt] {\v};
+  \node[rotate=90] at (-0.05,15) {Extra time for A (ms)};
+  \draw[recomputeorange,densely dashed,line width=0.95pt] (0.58,20) -- (4.4,20);
+  \draw[reloadblue,line width=1.05pt] plot[domain=0.58:4.4,samples=90] (\x,{2+16/\x});
+  \draw[black!60,densely dotted] (\reloadthreshold,0) -- (\reloadthreshold,20);
+  \draw[black,fill=white] (\reloadthreshold,20) circle[radius=1.8pt];
+  \draw[black!75,-{Stealth[length=1.6mm]}] (1.58,25.7) -- (0.94,20.7);
+  \node[anchor=west] at (1.55,26.0) {0.89 GB/s};
+  \node[anchor=south east,text=recomputeorange] at (4.40,20.0) {Recompute (20 ms)};
+  \fill[reloadblue] (0.8,22) circle[radius=1.5pt] (4,6) circle[radius=1.5pt];
+  \node[anchor=south east,text=reloadblue] at (4.32,11.05) {Reload (6 ms at 4 GB/s)};
+\end{scope}
+\begin{scope}[xshift=7.9cm,yshift=1.575cm,y=0.225cm]
+  \node[font=\sffamily\small\bfseries] at (2.47,9.33) {(b) Total over both requests};
+  \fill[gapfill] (\reloadthreshold,-7) rectangle (\evictthreshold,7);
+  \draw[black!18] (0.58,-5) -- (4.4,-5) (0.58,5) -- (4.4,5);
+  \draw[black!80] (0.58,7) -- (0.58,-7) -- (4.4,-7);
+  \foreach \v in {-5,0,5}
+    \draw (0.58,\v) -- ++(-0.05,0) node[left=1pt] {\v};
+  \foreach \v in {1,2,3,4}
+    \draw (\v,-7) -- ++(0,-0.30) node[below=1pt] {\v};
+  \node[rotate=90] at (-0.07,0) {Expected TTFT change (ms)};
+  \draw[black!65,densely dashed] (0.58,0) -- (4.4,0);
+  \draw[black!60,densely dotted] (\evictthreshold,-7) -- (\evictthreshold,0);
+  \draw[reloadblue,line width=1.05pt] (0.58,5) -- (\reloadthreshold,5)
+    -- plot[domain=\reloadthreshold:4.4,samples=90] (\x,{-10+0.75*(2+16/\x)});
+  \fill[reloadblue] (0.8,5) circle[radius=1.5pt] (4,-5.5) circle[radius=1.5pt];
+  \draw[black,fill=white] (\evictthreshold,0) circle[radius=1.8pt];
+  \draw[black!75,-{Stealth[length=1.6mm]}] (1.97,2.25) -- (1.46,0.28);
+  \node[anchor=west] at (1.94,2.5) {1.41 GB/s};
+  \node[anchor=east,text=recomputeorange] at (4.4,4.05) {Retain A};
+  \node[anchor=east,text=reloadblue] at (4.4,-2.35) {Evict A};
+\end{scope}
+\node at (4.95,-0.82) {Effective transfer bandwidth (GB/s)};
 \end{tikzpicture}

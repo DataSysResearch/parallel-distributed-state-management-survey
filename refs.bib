@@ -140,26 +140,27 @@
   series = {OSDI'24}
 }
 
-@article{yu2025prism,
-  doi = {10.48550/ARXIV.2505.04021},
-  url = {https://arxiv.org/abs/2505.04021},
-  author = {Yu,  Shan and Qiao,  Yifan and Ma,  Mingyuan and Li,  Yangmin and Yang,  Shuo and Tong,  Xinyuan and Wang,  Yang and Xie,  Zhiqiang and An,  Yuwei and Cao,  Shiyi and Bao,  Ke and Vij,  Deepak and Ding,  Xiaoning and Wang,  Yichen and Lu,  Qingda and Wang,  Zhong and Gao,  Gao and Xu,  Harry and Shu,  Junyi and Xing,  Jiarong and Sheng,  Ying},
-  keywords = {Distributed,  Parallel,  and Cluster Computing (cs.DC),  Artificial Intelligence (cs.AI),  Machine Learning (cs.LG),  Performance (cs.PF),  FOS: Computer and information sciences,  FOS: Computer and information sciences},
-  title = {Prism: Cost-Efficient Multi-LLM Serving via GPU Memory Ballooning},
-  publisher = {arXiv},
-  year = {2025},
-  copyright = {Creative Commons Attribution 4.0 International}
+@inproceedings{yu2025prism,
+  author = {Yu, Shan and Qiao, Yifan and Ma, Mingyuan and Li, Yangmin and Yang, Shuo and Tong, Xinyuan and Wang, Yang and Xie, Zhiqiang and An, Yuwei and Cao, Shiyi and Bao, Ke and Vij, Deepak and Ding, Xiaoning and Wang, Yichen and Lu, Qingda and Wang, Zhong and Gao, Gao and Xu, Harry and Shu, Junyi and Xing, Jiarong and Sheng, Ying},
+  title = {{Prism}: Cost-Efficient Multi-{LLM} Serving via {GPU} Memory Ballooning},
+  booktitle = {20th USENIX Symposium on Operating Systems Design and Implementation (OSDI 26)},
+  year = {2026},
+  pages = {75--93},
+  publisher = {USENIX Association},
+  address = {Seattle, WA},
+  url = {https://www.usenix.org/conference/osdi26/presentation/yu-shan}
 }
 
-@article{sheng2023slora,
-  doi = {10.48550/ARXIV.2311.03285},
-  url = {https://arxiv.org/abs/2311.03285},
-  author = {Sheng,  Ying and Cao,  Shiyi and Li,  Dacheng and Hooper,  Coleman and Lee,  Nicholas and Yang,  Shuo and Chou,  Christopher and Zhu,  Banghua and Zheng,  Lianmin and Keutzer,  Kurt and Gonzalez,  Joseph E. and Stoica,  Ion},
-  keywords = {Machine Learning (cs.LG),  Artificial Intelligence (cs.AI),  Distributed,  Parallel,  and Cluster Computing (cs.DC),  FOS: Computer and information sciences,  FOS: Computer and information sciences},
-  title = {S-LoRA: Serving Thousands of Concurrent LoRA Adapters},
-  publisher = {arXiv},
-  year = {2023},
-  copyright = {arXiv.org perpetual,  non-exclusive license}
+@inproceedings{sheng2023slora,
+  author = {Sheng, Ying and Cao, Shiyi and Li, Dacheng and Hooper, Coleman and Lee, Nicholas and Yang, Shuo and Chou, Christopher and Zhu, Banghua and Zheng, Lianmin and Keutzer, Kurt and Gonzalez, Joseph E. and Stoica, Ion},
+  title = {{SLoRA}: Scalable Serving of Thousands of {LoRA} Adapters},
+  booktitle = {Proceedings of Machine Learning and Systems},
+  editor = {P. Gibbons and G. Pekhimenko and C. De Sa},
+  volume = {6},
+  year = {2024},
+  pages = {296--311},
+  publisher = {MLSys},
+  url = {https://proceedings.mlsys.org/paper_files/paper/2024/file/906419cd502575b617cc489a1a696a67-Paper-Conference.pdf}
 }
 
 @inproceedings{zhang2025jenga,
@@ -334,7 +335,7 @@
   number={},
   pages={1478-1491},
   keywords={Fault tolerance;Runtime;Fault tolerant systems;Semantics;Parallel processing;Real-time systems;Power system reliability;Stream processing;Transaction;Parallel recovery;Multicore},
-  doi={10.1109/ICDE60146.2024.00122}}
+  doi={10.1109/ICDE60146.2024.00122}
 }
 
 @inproceedings{mao2025spacker,
@@ -781,13 +782,12 @@
   publisher={Institute of Electrical and Electronics Engineers (IEEE)}
 }
 
-@article{carbone2015asynchronous,
-  doi = {10.48550/arXiv.1506.08603},
-  url = {https://arxiv.org/abs/1506.08603},
+@misc{carbone2015asynchronous,
   author = {Carbone, Paris and F{\'o}ra, Gyula and Ewen, Stephan and Haridi, Seif and Tzoumas, Kostas},
   title = {Lightweight Asynchronous Snapshots for Distributed Dataflows},
-  publisher = {arXiv},
-  year = {2015}
+  howpublished = {arXiv:1506.08603},
+  year = {2015},
+  doi = {10.48550/arXiv.1506.08603}
 }
 
 @article{chandramouli2014trill,
@@ -1253,15 +1253,12 @@
   doi={10.1109/ISCA59077.2024.00019}
 }
 
-@article{holmes2024fastgen,
-  doi = {10.48550/ARXIV.2401.08671},
-  url = {https://arxiv.org/abs/2401.08671},
-  author = {Holmes,  Connor and Tanaka,  Masahiro and Wyatt,  Michael and Awan,  Ammar Ahmad and Rasley,  Jeff and Rajbhandari,  Samyam and Aminabadi,  Reza Yazdani and Qin,  Heyang and Bakhtiari,  Arash and Kurilenko,  Lev and He,  Yuxiong},
-  keywords = {Performance (cs.PF),  Machine Learning (cs.LG),  FOS: Computer and information sciences,  FOS: Computer and information sciences},
-  title = {DeepSpeed-FastGen: High-throughput Text Generation for LLMs via MII and DeepSpeed-Inference},
-  publisher = {arXiv},
+@misc{holmes2024fastgen,
+  author = {Holmes, Connor and Tanaka, Masahiro and Wyatt, Michael and Awan, Ammar Ahmad and Rasley, Jeff and Rajbhandari, Samyam and Aminabadi, Reza Yazdani and Qin, Heyang and Bakhtiari, Arash and Kurilenko, Lev and He, Yuxiong},
+  title = {{DeepSpeed-FastGen}: High-throughput Text Generation for {LLM}s via {MII} and {DeepSpeed-Inference}},
+  howpublished = {arXiv:2401.08671},
   year = {2024},
-  copyright = {Creative Commons Attribution 4.0 International}
+  doi = {10.48550/arXiv.2401.08671}
 }
 
 @article{guo2026splitzip,
@@ -2077,10 +2074,14 @@ keywords = {MapReduce, approximation, extreme value theory, multi-stage sampling
 }
 
 @inproceedings{pan2025fasttree,
-  title = {FastTree: Optimizing Attention Kernel and Runtime for Tree-Structured LLM Inference},
   author = {Pan, Zaifeng and Ding, Yitong and Guan, Yue and Wang, Zheng and Yu, Zhongkai and Tang, Xulong and Wang, Yida and Ding, Yufei},
+  title = {{FastTree}: Optimizing Attention Kernel and Runtime for Tree-Structured {LLM} Inference},
   booktitle = {Proceedings of Machine Learning and Systems},
-  year = {2025}
+  editor = {M. Zaharia and G. Joshi and Y. Lin},
+  volume = {7},
+  year = {2025},
+  publisher = {MLSys},
+  url = {https://proceedings.mlsys.org/paper_files/paper/2025/file/96894468eb44631a32d7ebd56f9892c7-Paper-Conference.pdf}
 }
 
 @inproceedings{zhong2024memstrata,
